@@ -179,4 +179,20 @@ const long = buildProfile({ jobs: 8, projects: 4, publications: 6, honors: 6, ce
     assert.ok(countText(ops, 'Publication 10 on hierarchical modelling of insurance severity with a deliberately') === 0, 'long titles wrap');
 }
 
+{
+    // The Professional layout moved to resume-pdf.js so Settings can download it.
+    const pdfPath = new URL('../resume-pdf.js', import.meta.url);
+    const window = { jspdf: { jsPDF } };
+    const context = { window, console, JSON, Math, Date, String, Number, Array, Object, RegExp, Set, Map };
+    context.globalThis = context;
+    vm.createContext(context);
+    vm.runInContext(fs.readFileSync(pdfPath, 'utf8'), context);
+    assert.equal(typeof window.PocketResumePdf.buildProfessionalPdf, 'function');
+    const built = window.PocketResumePdf.buildProfessionalPdf(typical);
+    assert.equal(built.pages, 1, 'Professional stays one page for a typical resume');
+    assert.match(built.filename, /^Resume_.+\.pdf$/);
+    const ops = collectOps(built.doc);
+    assertInsideMargins(ops, 792 - 14);
+}
+
 console.log('test-render: ok');

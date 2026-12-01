@@ -85,7 +85,7 @@ function initScript(seed) {
                 onMessage: { addListener() {} },
                 onInstalled: { addListener() {} },
                 getURL: (p) => new URL(p, window.location.href).href,
-                getManifest: () => ({ version: '11.0.1', name: 'PocketResume' }),
+                getManifest: () => ({ version: '11.1.0', name: 'PocketResume' }),
                 openOptionsPage() {},
                 sendMessage(msg, cb) {
                     setTimeout(() => {
@@ -222,10 +222,9 @@ async function main() {
             animationsEnabled: false,
             jdReviewDisabled: true,
             onboardingCompleted: true,
-            lastSeenAnnouncement: '11.0.1',
+            lastSeenAnnouncement: '11.1.0',
             growthRatingPrompt: { converted: true },
             growthSharePrompt: { converted: true },
-            quickDownloadNewBadgeDismissed: true,
             trackerNewBadgeDismissed: true,
             fillFormNewBadgeDismissed: true,
             proAccessCache: FREE_ACCESS,

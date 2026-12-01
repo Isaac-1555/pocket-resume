@@ -1211,10 +1211,11 @@
       gap: 8px;
       align-items: center;
       flex-shrink: 0;
+      flex-wrap: wrap;
     }
 
     .resume-label-input {
-      flex: 1;
+      flex: 1 1 150px;
       min-width: 0;
       padding: 8px 10px;
       border: 1px solid var(--glass-border);
@@ -1320,6 +1321,34 @@
       transition: all 0.2s var(--ease-out);
       font-family: inherit;
       margin: 0;
+    }
+
+    .download-tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 10px;
+      border: 1px solid var(--rule-strong);
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s var(--ease-out);
+      font-family: inherit;
+      margin: 0;
+      flex-shrink: 0;
+    }
+
+    .download-tab-btn svg {
+      width: 13px;
+      height: 13px;
+    }
+
+    .download-tab-btn:hover {
+      background: var(--paper-3);
+      border-color: var(--ink-3);
     }
 
     .duplicate-tab-btn:hover:not(:disabled) {
@@ -2726,6 +2755,9 @@
   </div>
 
   <a href="https://pocket-resume.xyz" target="_blank" rel="noopener" class="site-credit">pocket-resume.xyz</a>
+  <script src="libs/jspdf.umd.min.js"></script>
+  <script src="resume-renderers.js"></script>
+  <script src="resume-pdf.js"></script>
   <script src="cloud-sync.js"></script>
   <script type="module" src="options.js"></script>
 </body>

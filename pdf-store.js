@@ -32,12 +32,14 @@ export function planStore(existing, incoming) {
     const item = (incoming && incoming.item) || null;
     const known = !!urlKey;
     const samePosting = known && state.urlKey === urlKey;
-    const base = !known ? items : (samePosting ? items : []);
+    const pinned = items.filter((entry) => entry.pinned === true);
+    const posting = items.filter((entry) => entry.pinned !== true);
+    const base = !known ? posting : (samePosting ? posting : []);
     const kept = base.filter((entry) => entry.kind !== kind);
     return {
         wipeAll: known && !samePosting,
         urlKey,
-        items: item ? [...kept, item] : kept
+        items: item ? [...pinned, ...kept, item] : [...pinned, ...kept]
     };
 }
 
@@ -84,6 +86,8 @@ export async function savePdf(entry) {
         size: Number(entry.size) || 0,
         dataUrl: String(entry.dataUrl || ''),
         resumeId: entry.resumeId || null,
+        pinned: entry.pinned === true,
+        origin: entry.origin === 'upload' ? 'upload' : 'generated',
         createdAt: Date.now()
     };
     const plan = planStore(state, { urlKey, kind: item.kind, item });
@@ -102,6 +106,43 @@ export async function savePdf(entry) {
     return payload;
 }
 
+// A pinned, ready-made resume is uploaded by the user, not generated for a
+// posting, so it is never evicted when the posting changes.
+export async function addPinnedPdf(entry) {
+    const state = await getState();
+    const filename = String(entry.filename || 'resume.pdf');
+    const item = {
+        id: `pdf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+        kind: 'resume',
+        filename,
+        mime: 'application/pdf',
+        size: Number(entry.size) || 0,
+        dataUrl: String(entry.dataUrl || ''),
+        resumeId: entry.resumeId || null,
+        pinned: true,
+        origin: 'upload',
+        createdAt: Date.now()
+    };
+    const items = state.items.filter((existing) => !(existing.pinned === true && existing.filename === filename));
+    const payload = { ...state, items: [item, ...items] };
+    await chrome.storage.local.set({ [PDF_STORE_KEY]: payload });
+    return payload;
+}
+
+export async function setPinned(id, pinned) {
+    const state = await getState();
+    let changed = false;
+    const items = state.items.map((item) => {
+        if (item.id !== id) return item;
+        changed = true;
+        return { ...item, pinned: pinned === true };
+    });
+    if (!changed) return state;
+    const payload = { ...state, items };
+    await chrome.storage.local.set({ [PDF_STORE_KEY]: payload });
+    return payload;
+}
+
 export async function removeItem(id) {
     const state = await getState();
     const items = state.items.filter((item) => item.id !== id);
@@ -112,7 +153,8 @@ export async function removeItem(id) {
 }
 
 export async function clearStore() {
-    const payload = emptyState();
+    const state = await getState();
+    const payload = { ...emptyState(), items: state.items.filter((item) => item.pinned === true) };
     await chrome.storage.local.set({ [PDF_STORE_KEY]: payload });
     return payload;
 }
@@ -141,6 +183,8 @@ const api = {
     planStore,
     getState,
     savePdf,
+    addPinnedPdf,
+    setPinned,
     removeItem,
     clearStore,
     dataUrlToBytes,

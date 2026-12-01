@@ -533,6 +533,33 @@ async function getGenerationAccess() {
     };
 }
 
+async function resolveJdDetails(jd, page, masterLocation) {
+    const companyMeta = await resolveExtractedCompany(jd, page);
+    if (companyMeta.value) jd.company = companyMeta.value;
+    jd.companyMeta = companyMeta;
+
+    const titleMeta = await resolveExtractedTitle(jd);
+    if (titleMeta.apply && titleMeta.value) jd.title = titleMeta.value;
+    jd.titleMeta = {
+        ...titleMeta,
+        source: jd.titleSource || 'none',
+        extractionConfidence: Number(jd.titleConfidence) || 0,
+        candidates: (jd.titleCandidates || []).slice(0, 6)
+    };
+
+    const picked = pickPreferredLocation(jd.locationCandidates, masterLocation);
+    if (picked.value) jd.location = picked.value;
+    const locationMeta = await resolveExtractedLocation(jd);
+    if (locationMeta.apply && locationMeta.value) jd.location = locationMeta.value;
+    jd.locationMeta = {
+        ...locationMeta,
+        candidates: picked.candidates,
+        selectedReason: picked.reason,
+        selected: jd.location
+    };
+    return jd;
+}
+
 function buildJobMeta(jd, resume) {
     return {
         title: jd.title || resume.position || resume.subtitle || '',
@@ -888,6 +915,46 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return true;
     }
 
+    if (message.type === 'TRACK_JOB') {
+        (async () => {
+            try {
+                const payload = message.payload || {};
+                const tabId = payload.tabId;
+                if (!tabId) throw new Error('Open the job posting tab first.');
+                const tab = await chrome.tabs.get(tabId);
+
+                let masterLocation = '';
+                try {
+                    const settings = await chrome.storage.local.get(['resumes', 'selectedResumeId']);
+                    const entries = Array.isArray(settings.resumes) ? settings.resumes : [];
+                    const entry = entries.find((item) => item && item.id === settings.selectedResumeId) || entries[0] || null;
+                    const raw = entry && typeof entry.jsonContent === 'string' ? entry.jsonContent.trim() : '';
+                    if (raw) masterLocation = masterLocationForProfile(parseJsonText(raw, 'Profile'));
+                } catch (error) {
+                    console.warn('[Track] could not read the master location:', error);
+                }
+
+                const page = await getPageContentForTab(tabId);
+                const jd = await resolveJdDetails(
+                    parseJobPosting({ title: page.title || tab.title, text: buildJobText(page), structured: page.structured }),
+                    page,
+                    masterLocation
+                );
+                sendResponse({
+                    status: 'success',
+                    jobMeta: buildJobMeta(jd, {}),
+                    report: null,
+                    pageUrl: page.url || '',
+                    pageTitle: page.title || ''
+                });
+            } catch (error) {
+                console.error('[Track] Failed:', error);
+                sendResponse({ status: 'error', message: error.message || 'Could not read this posting.' });
+            }
+        })();
+        return true;
+    }
+
     if (message.type === 'GENERATE' || message.type === 'OFFLINE_ALIGN') {
         (async () => {
             try {
@@ -925,30 +992,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 const lexicon = await getSkillLexicon();
                 const masterLocation = masterLocationForProfile(profile);
                 const runAlign = async (page) => {
-                    const jd = parseJobPosting({ title: page.title || tab.title, text: buildJobText(page), structured: page.structured });
-                    const companyMeta = await resolveExtractedCompany(jd, page);
-                    if (companyMeta.value) jd.company = companyMeta.value;
-                    jd.companyMeta = companyMeta;
-
-                    const titleMeta = await resolveExtractedTitle(jd);
-                    if (titleMeta.apply && titleMeta.value) jd.title = titleMeta.value;
-                    jd.titleMeta = {
-                        ...titleMeta,
-                        source: jd.titleSource || 'none',
-                        extractionConfidence: Number(jd.titleConfidence) || 0,
-                        candidates: (jd.titleCandidates || []).slice(0, 6)
-                    };
-
-                    const picked = pickPreferredLocation(jd.locationCandidates, masterLocation);
-                    if (picked.value) jd.location = picked.value;
-                    const locationMeta = await resolveExtractedLocation(jd);
-                    if (locationMeta.apply && locationMeta.value) jd.location = locationMeta.value;
-                    jd.locationMeta = {
-                        ...locationMeta,
-                        candidates: picked.candidates,
-                        selectedReason: picked.reason,
-                        selected: jd.location
-                    };
+                    const jd = await resolveJdDetails(
+                        parseJobPosting({ title: page.title || tab.title, text: buildJobText(page), structured: page.structured }),
+                        page,
+                        masterLocation
+                    );
 
                     const aligned = alignResumeJson(profile, jd, {
                         lexicon,

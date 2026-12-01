@@ -1,5 +1,21 @@
 # Changelog
 
+## [11.1.0] — 2026-12-01
+### Added
+- **Track without generating a resume.** The side panel's second row now has **Track** in place of Quick Download. It reads the posting, opens the same job-details dialog, and adds or updates the tracker entry with whatever title, company, location and recipient you confirm. The button reads **Tracked** as soon as that posting is in the tracker — whether it got there from Generate or from Track — and clicking it again reopens the dialog to fix the details.
+- **A ready-made resume in the panel.** The footer drop-to-delete zone is replaced by **Upload a ready-made resume (PDF)**. The file is stored locally and pinned: it survives posting changes, can be dragged onto a page or attached with its own button, and can be unpinned or deleted. Clear removes the posting's generated files and keeps pinned uploads.
+- **Download PDF in Settings.** Every resume tab has its own PDF button next to Duplicate, rendering that resume in the style selected in Resume style (Professional, Double Sided or Academic CV). This is where Quick Download moved.
+
+### Changed
+- **The Professional layout is shared.** `resume-pdf.js` holds the renderer, so the side panel and the Settings page produce the same PDF.
+- **The tracker matches applications by normalized URL, not by status.** Re-tracking an application that already moved to Applied or Interview updates it instead of adding a second card.
+- **The panel notice "On-device engine…" is gone.** The match line under the buttons already reports what the run did.
+
+### Removed
+- The side panel's **Quick Download** button and its New badge, and the footer drop-to-delete target (every file card still has × and the section still has Clear).
+
+Tests: `npm run test:pdfstore` now covers pinned uploads (survives a posting change, generated files never replace them, Clear keeps them, unpinning restores eviction) and `npm run test:render` checks the shared Professional renderer.
+
 ## [11.0.1] — 2026-11-24
 ### Fixed
 - **The cover letter no longer replaces the resume on an application form with two upload fields.** Dragging or attaching a file scored the fields only by their text, so the Resume and Cover Letter fields on an Ashby application tied and the first input in the DOM took every file. The shelf item's `kind` now travels with both attach paths (the *Attach* button's message and the `GET_STORED_PDF` reply the drop bridge reads), a field that names the requested file wins outright, and a drop also carries the element under the pointer so two generic *Upload file* fields are told apart by where the file was dropped.

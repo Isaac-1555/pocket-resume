@@ -50,7 +50,7 @@ failing on older browsers.
 **Why not a popup.** `manifest.json` deliberately has **no** `action.default_popup`. The
 popup was replaced by the panel in v10.12 because of the drag-out flow above; a popup also
 closes on every click outside it, which interrupts the review dialog, the file shelf and
-the delete zone.
+the ready-made upload control.
 
 **What it does not give us.** The panel is an extension page. It has no extra access to
 other pages, no access to other extensions' UI, and it is not used to read tab contents —
@@ -120,11 +120,13 @@ page text comes from the content script under `activeTab`.
 **Data minimisation — why the quota is not a licence to hoard.**
 
 - The shelf holds **one posting at a time** (`planStore` in `pdf-store.js:27`): generating
-  for a new posting drops the previous set, so the stored bytes do not grow with use.
+  for a new posting drops the previous set, so the stored bytes do not grow with use. A
+  ready-made PDF the user uploads (`addPinnedPdf` in `pdf-store.js`) is pinned by choice and
+  kept until the user unpins or deletes it.
 - A hard per-file ceiling of **25 MB** (`pdf-store.js:7`) bounds a single item; files over
   it are refused with a console warning instead of being stored.
 - The user can delete a single file (× on the card), clear the whole shelf (*Clear* in
-  the Files header), or drag a card onto the delete zone at the bottom of the panel.
+  the Files header, which keeps pinned uploads), or unpin a pinned file first.
 - Nothing about the pages the user visits is stored. The one optional exception is the
   address of the current page, and only when the user ticks *Include the page I'm on* in
   the feedback box and presses *Send feedback* — that message goes to the developer's own
