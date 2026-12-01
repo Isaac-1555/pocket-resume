@@ -29,8 +29,8 @@ WHAT YOU GET
 - A cover letter per resume, with the company and role filled in
 - Job details review: correct the title, company, location or recipient once — the fix goes into the PDF, the resume header and the tracker, and is remembered for that posting
 - Form Filler: answers the application questions you saved once. It never submits, never overwrites a field you filled, and never touches consent boxes
-- Job Tracker: every generation becomes a card, with a pipeline board and a graph view
-- Quick Download: re-export your saved resume without reading a page
+- Job Tracker: every generation becomes a card, with a pipeline board and a graph view — or press Track to add a posting you applied to with a resume you already have
+- Ready-made resume: upload a PDF once, pin it, and attach it to any application without tailoring
 - Directories that learn: employer, job title and location variants are recognised locally, and your corrections stay on your device
 
 HONEST ABOUT THE LIMITS
@@ -49,6 +49,12 @@ There is a Supporter plan at $4/month or $47/year. It unlocks nothing — every 
 Ideas, bugs, anything else: Settings → Feedback.
 Source: github.com/Isaac-1555/pocket-resume
 Website: pocket-resume.xyz
+```
+
+## "What's new" (11.1.0 listing update)
+
+```
+Track a job without generating a resume: press Track in the side panel, confirm the job details, and it lands in the tracker — the button reads Tracked as soon as it is there. Download PDF moved to Settings, where each resume has its own button in the style you picked. And a ready-made resume can now be uploaded and pinned in the panel, so you can attach it to any application without tailoring.
 ```
 
 ## "What's new" (11.0.1 listing update)

@@ -22,13 +22,20 @@ Launch copy — one-liners, store listing, posts and the claims this release can
 - **A cover letter per resume** — each saved resume keeps its own letter with `{{company}}`, `{{role}}`, and `{{recipient}}` filled from the posting. Write it yourself, click **Generate letter** for a short general draft, or copy the prompt into any assistant
 - **Job Tracker** — every generation drops a card with the job URL, company, and role. Pipeline board + analytics, no extra calls, free without an account
 - **Form Filler** — fills the empty fields on an application form from answers you save once. Fully local: no AI, no upload. Questions with no saved answer stay empty and are highlighted for you. Never submits, never overwrites a field you filled
-- **Quick Download** — re-download your saved resume as a professional PDF without reading the page
+- **Track a posting without generating** — applying with a resume you already have? Press **Track**, confirm the job details, and the posting lands in the Job Tracker. Tracked means it's there, whether you generated a tailored PDF or not
+- **Ready-made resume in the panel** — upload a PDF once and pin it. Attach or drag it onto any application without tailoring; pinned files are kept until you unpin or delete them
 - **Directories that learn** — correct the employer, job title or location once in the review dialog and the next posting is recognized on its own. Bundled official lists resolve variants (`Google LLC` → `Google`, `Sr. Software Engineer` → `Senior Software Engineer`, `SF` → `San Francisco, CA`); everything is matched locally, and your corrections stay on your device
 - **Smart location choice** — when a posting lists several locations and one matches your resume's location, that one is used; otherwise the posting's primary location wins
 - **Feedback box** — send a bug report or an idea from Settings, with your email so the answer can come back to you. No account needed
 - **PDF Export** — clean, print-ready PDFs via jsPDF for every layout
 - **Multi-Profile** — save up to 3 master profiles, switch between them, and duplicate one into a free slot when you want a variant without touching the master
 - **Privacy First** — resumes stay in `chrome.storage.local`; generation and form filling are local, and nothing leaves the browser unless you sign in. The only network calls are the opt-in Resume health/letter providers, the optional sync, and the daily refresh of the public company/title/location lists
+
+### What's New in v11.1.0
+
+- **Track without generating.** Applying with a resume you already have? Press **Track** in the panel, fix the job details, and the posting lands in the tracker. The button reads **Tracked** as soon as it is there.
+- **Download PDF in Settings.** Every resume tab has its own PDF button next to Duplicate, in the style you picked. Quick Download moved out of the panel.
+- **Pin a ready-made resume.** Upload a PDF at the bottom of the panel and attach or drag it onto any application. Pinned files stay when the posting changes.
 
 ### What's New in v11.0.1
 
@@ -110,7 +117,7 @@ Launch copy — one-liners, store listing, posts and the claims this release can
 - **Your PDFs stay in the panel.** A generated resume and cover letter are kept next to the page instead of piling up in your Downloads folder.
 - **Drag a file onto the page.** Pull a file card onto a file picker or an upload box and the PDF lands there.
 - **One posting at a time.** Generate on a new job posting and the previous files are replaced.
-- **Throw one away.** Drag a card onto the delete zone at the bottom of the panel, or press the × on the card.
+- **Throw one away.** Press the × on the card, or unpin a ready-made upload first if you want Clear to take it.
 - **A download when you want one.** Turn on *Download too* and every generated PDF is also saved to your computer.
 
 ### What's New in v10.11.0
@@ -172,7 +179,7 @@ npm install
 4. Click **Generate Cover Letter** for the matching letter (uses the selected resume's saved letter)
 5. Optional: click **Fill Form** on an application page — it fills the empty fields from the answers you saved in Settings
 
-Drag a file card from **Files** (under the four panel buttons) onto a page to attach it — a file picker, an upload box, anywhere that takes a document. Drag it onto the delete zone at the bottom of the panel to remove it, or press the × on the card. Generating on a new posting replaces the previous files — the shelf title typewrites the new posting's name and the cards slide in, so the swap is obvious. Turn on **Download too** if you also want each PDF saved to your computer.
+Drag a file card from **Files** (under the four panel buttons) onto a page to attach it — a file picker, an upload box, anywhere that takes a document. Press the × on a card to remove it, or **Upload a ready-made resume (PDF)** at the bottom of the panel to keep one PDF that stays pinned across postings. Generating on a new posting replaces the previous generated files — the shelf title typewrites the new posting's name and the cards slide in, so the swap is obvious — while pinned uploads stay. Turn on **Download too** if you also want each PDF saved to your computer.
 
 The job details dialog shows what was read from the posting — job title, company, location, recipient — and the keywords it matched. Correct anything that is wrong; the fix goes into the PDF, the resume header and the Job Tracker card, and is remembered for that posting so the cover letter picks it up. If nobody answers it, it saves after 30 seconds; typing in a field stops the countdown. Cancel saves nothing. Turn it off with **Don't ask again**, or **Review extracted job details** in Settings → Interface.
 

@@ -16,7 +16,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const filesCaret = document.getElementById('filesCaret');
   const clearFilesBtn = document.getElementById('clearFilesBtn');
   const downloadOnGenerateToggle = document.getElementById('downloadOnGenerateToggle');
-  const dropZone = document.getElementById('dropZone');
+  const uploadResumeInput = document.getElementById('uploadResumeInput');
+  const uploadResumeLabel = document.getElementById('uploadResumeLabel');
+  const uploadResumeText = document.getElementById('uploadResumeText');
+  const trackJobBtn = document.getElementById('trackJobBtn');
+  const trackJobLabel = document.getElementById('trackJobLabel');
   let statusTimer = null;
   let letterStatusTimer = null;
   let motionPreference = true;
@@ -38,7 +42,6 @@ document.addEventListener('DOMContentLoaded', () => {
   let activePageTitle = '';
   let attachBusy = false;
   const settingsBtn = document.getElementById('settingsBtn');
-  const quickDownloadBtn = document.getElementById('quickDownloadBtn');
   const resumeType = document.getElementById('resumeType');
   const resumeSelectorDiv = document.getElementById('resumeSelector');
   const coverLetterBtn = document.getElementById('coverLetterBtn');
@@ -65,7 +68,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const reviewCard = document.getElementById('reviewCard');
   const accessReminder = document.getElementById('accessReminder');
   const accessReminderText = document.getElementById('accessReminderText');
-  const offlineNotice = document.getElementById('offlineNotice');
   const offlineReport = document.getElementById('offlineReport');
   const offlineLetterNote = document.getElementById('offlineLetterNote');
   const offlineLetterNoteText = document.getElementById('offlineLetterNoteText');
@@ -144,6 +146,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (area === 'local' && changes.generatedPdfs) {
       renderFiles();
+    }
+    if (area === 'local' && changes.applications) {
+      refreshTrackButton().catch(() => {});
     }
   });
 
@@ -240,6 +245,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const ICON_ATTACH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>';
   const ICON_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
   const ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>';
+  const ICON_PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>';
 
   function formatBytes(size) {
     const bytes = Number(size) || 0;
@@ -307,6 +313,12 @@ document.addEventListener('DOMContentLoaded', () => {
       filesHint.classList.remove('stale');
       return;
     }
+    const posting = items.filter((item) => item.pinned !== true);
+    if (!posting.length) {
+      filesHint.textContent = 'Ready-made resume — tap Attach on any application.';
+      filesHint.classList.remove('stale');
+      return;
+    }
     const store = window.PocketResumePdfStore;
     const storedKey = state.urlKey || '';
     const activeKey = store ? store.normalizeUrlKey(activePageUrl) : '';
@@ -349,9 +361,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function buildFileCard(item, state) {
     const card = document.createElement('div');
-    card.className = 'file-card';
+    card.className = item.pinned === true ? 'file-card pinned' : 'file-card';
     card.draggable = true;
     card.dataset.id = item.id;
+    if (item.pinned === true) card.dataset.pinned = 'true';
 
     const icon = document.createElement('span');
     icon.className = 'file-icon';
@@ -367,7 +380,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const sub = document.createElement('p');
     sub.className = 'file-sub';
-    const label = filesLabel(state);
+    const label = item.pinned === true ? 'Ready-made' : filesLabel(state);
     sub.textContent = [fileKindLabel(item.kind), label, formatBytes(item.size)].filter(Boolean).join(' · ');
 
     meta.appendChild(name);
@@ -378,6 +391,9 @@ document.addEventListener('DOMContentLoaded', () => {
     actions.appendChild(fileButton('Attach to the page', ICON_ATTACH, () => attachStoredPdf(item)));
     actions.appendChild(fileButton('Download', ICON_DOWNLOAD, () => downloadStoredPdf(item)));
     actions.appendChild(fileButton('Open in a new tab', ICON_OPEN, () => openStoredPdf(item)));
+    const pinButton = fileButton(item.pinned === true ? 'Unpin' : 'Keep pinned', ICON_PIN, () => togglePinStoredPdf(item));
+    if (item.pinned === true) pinButton.classList.add('pin');
+    actions.appendChild(pinButton);
     actions.appendChild(fileButton('Delete', ICON_TRASH, () => removeStoredPdf(item.id), true));
 
     card.appendChild(icon);
@@ -387,6 +403,16 @@ document.addEventListener('DOMContentLoaded', () => {
     card.addEventListener('dragstart', (event) => onFileDragStart(event, item, card));
     card.addEventListener('dragend', () => card.classList.remove('dragging'));
     return card;
+  }
+
+  async function togglePinStoredPdf(item) {
+    const store = window.PocketResumePdfStore;
+    if (!store || !item) return;
+    await store.setPinned(item.id, item.pinned !== true);
+    renderFiles();
+    flashFilesHint(item.pinned === true
+      ? `${item.filename || 'The file'} goes when the posting changes.`
+      : `${item.filename || 'The file'} stays for every posting.`);
   }
 
   function onFileDragStart(event, item, card) {
@@ -430,11 +456,15 @@ document.addEventListener('DOMContentLoaded', () => {
     lastFilesUrlKey = urlKey;
     filesList.innerHTML = '';
     filesList.classList.toggle('replaced', replaced);
-    for (const item of state.items || []) {
+    const items = state.items || [];
+    const posting = items.filter((item) => item.pinned !== true);
+    const readyMade = items.length > posting.length;
+    for (const item of items) {
       filesList.appendChild(buildFileCard(item, state));
     }
-    if (clearFilesBtn) clearFilesBtn.style.display = (state.items || []).length ? '' : 'none';
-    setFilesTitle((state.items || []).length ? filesLabel(state) : '', { flash: replaced });
+    if (clearFilesBtn) clearFilesBtn.style.display = posting.length ? '' : 'none';
+    const shelfLabel = posting.length ? filesLabel(state) : (readyMade ? 'Ready-made resume' : '');
+    setFilesTitle(shelfLabel, { flash: replaced });
     if (replaced) flashFilesHint('Replaced the files from the previous posting.');
     else if (!filesHintTimer) updateFilesHint(state);
   }
@@ -539,25 +569,50 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!store) return;
         await store.clearStore();
         renderFiles();
+        flashFilesHint('Cleared this posting\'s files. Pinned resumes are kept.');
       });
     }
-    if (dropZone) {
-      const highlight = (on) => dropZone.classList.toggle('active', on);
-      dropZone.addEventListener('dragover', (event) => {
-        event.preventDefault();
-        event.dataTransfer.dropEffect = 'move';
-        highlight(true);
-      });
-      dropZone.addEventListener('dragleave', () => highlight(false));
-      dropZone.addEventListener('drop', async (event) => {
-        event.preventDefault();
-        highlight(false);
-        const id = event.dataTransfer.getData(FILE_DRAG_TYPE);
-        if (!id) return;
-        await removeStoredPdf(id);
+    if (uploadResumeInput) {
+      uploadResumeInput.addEventListener('change', async () => {
+        const file = uploadResumeInput.files && uploadResumeInput.files[0];
+        uploadResumeInput.value = '';
+        if (!file) return;
+        if (uploadResumeLabel) uploadResumeLabel.classList.add('busy');
+        if (uploadResumeText) uploadResumeText.textContent = 'Reading PDF…';
+        try {
+          await uploadReadyMadePdf(file);
+        } catch (error) {
+          console.warn('[Files] could not read the uploaded PDF:', error);
+          flashFilesHint('Could not read that PDF. Try another file.');
+        } finally {
+          if (uploadResumeLabel) uploadResumeLabel.classList.remove('busy');
+          if (uploadResumeText) uploadResumeText.textContent = 'Upload a ready-made resume (PDF)';
+        }
       });
     }
     renderFiles();
+  }
+
+  async function uploadReadyMadePdf(file) {
+    const store = window.PocketResumePdfStore;
+    if (!store || !file) return;
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+    if (!isPdf) {
+      flashFilesHint('That is not a PDF — choose a .pdf file.');
+      return;
+    }
+    if (file.size > store.MAX_PDF_BYTES) {
+      flashFilesHint('That PDF is too big to keep in the panel (25 MB max).');
+      return;
+    }
+    const dataUrl = await blobToDataUrl(file);
+    await store.addPinnedPdf({
+      filename: file.name || 'resume.pdf',
+      dataUrl,
+      size: file.size
+    });
+    renderFiles();
+    flashFilesHint(`Pinned ${file.name || 'the resume'} for quick uploads.`);
   }
 
   function refreshActivePage() {
@@ -569,6 +624,7 @@ document.addEventListener('DOMContentLoaded', () => {
         activePageUrl = response.url || '';
         activePageTitle = response.title || '';
         renderFiles();
+        refreshTrackButton().catch(() => {});
       });
     });
   }
@@ -867,56 +923,12 @@ document.addEventListener('DOMContentLoaded', () => {
     chrome.runtime.openOptionsPage();
   });
 
-  // --- Quick Download: render the saved resume JSON as a professional PDF (no AI) ---
-  if (quickDownloadBtn) {
-    quickDownloadBtn.addEventListener('click', async () => {
-      const checked = await refreshGate();
-      if (checked.state !== 'ready') return;
-      chrome.storage.local.get(['resumes', 'selectedResumeId', 'userProfile'], async (data) => {
-        let resumes = Array.isArray(data.resumes) ? data.resumes.slice() : [];
-        if (resumes.length === 0 && data.userProfile) {
-          resumes = [{ id: 'migrated_1', label: 'Resume 1', content: data.userProfile }];
-        }
-
-        if (resumes.length === 0) {
-          setError('Quick Download needs a saved resume. Open Settings to add one.');
-          return;
-        }
-
-        const selected = resumes.find((r) => r.id === data.selectedResumeId) || resumes[0];
-        const rawJson = selected && selected.jsonContent ? String(selected.jsonContent).trim() : '';
-        if (!rawJson) {
-          setError('Quick Download needs a built resume. Open Settings and add one.');
-          return;
-        }
-
-        let resumeData;
-        try {
-          let clean = rawJson;
-          if (clean.startsWith('```json')) {
-            clean = clean.replace(/^```json/, '').replace(/```$/, '');
-          } else if (clean.startsWith('```')) {
-            clean = clean.replace(/^```/, '').replace(/```$/, '');
-          }
-          resumeData = JSON.parse(sanitizeJsonControlChars(clean));
-        } catch (e) {
-          console.error('Quick Download JSON Parse Error:', e);
-          setError('Could not read your saved resume. Open Settings and check the form.');
-          return;
-        }
-
-        try {
-          const built = buildProfessionalPdf(resumeData);
-          const proceed = await confirmLongResume(built.pages);
-          if (!proceed) return;
-          downloadPdfDocument(built.doc, built.filename);
-        } catch (e) {
-          console.error('Quick Download Error:', e);
-          setError(e.message || 'Quick Download failed. Please try again.');
-        }
-      });
+  if (trackJobBtn) {
+    trackJobBtn.addEventListener('click', () => {
+      trackCurrentJob();
     });
   }
+
 
   // --- Setup / onboarding card ---
   function setSetupStepDone(stepId, done) {
@@ -1750,7 +1762,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  async function maybeShowJdReview(jobMeta, report, url) {
+  async function maybeShowJdReview(jobMeta, report, url, options = {}) {
     const [data, corrections] = await Promise.all([
       chrome.storage.local.get('jdReviewDisabled'),
       readJdCorrections(url, jobMeta)
@@ -1760,7 +1772,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const hasCorrections = !!fields && JD_DETAIL_FIELDS.some((field) => (
       Object.prototype.hasOwnProperty.call(fields, field)
     ));
-    if (data.jdReviewDisabled === true) {
+    if (data.jdReviewDisabled === true && options.force !== true) {
       const extracted = {
         title: String((jobMeta && jobMeta.title) || '').trim(),
         company: String((jobMeta && jobMeta.company) || '').trim(),
@@ -2315,6 +2327,8 @@ document.addEventListener('DOMContentLoaded', () => {
         lastJobMeta = response.jobMeta || null;
         const pageUrl = response.pageUrl || tab.url || '';
         const pageTitle = response.pageTitle || tab.title || '';
+        activePageUrl = pageUrl;
+        activePageTitle = pageTitle;
         const trackerTab = { ...tab, url: pageUrl, title: pageTitle };
 
         if (!letterRun) {
@@ -2332,7 +2346,9 @@ document.addEventListener('DOMContentLoaded', () => {
               setPdfContext(pageUrl, review, response.jobMeta);
 
               if (trackerCaptureEnabled && tab) {
-                saveApplicationToTracker(resumeData, trackerTab, selectedResumeId, selectedStyle);
+                saveApplicationToTracker(resumeData, trackerTab, selectedResumeId, selectedStyle)
+                  .then(() => refreshTrackButton())
+                  .catch((error) => console.warn('[Tracker] capture failed:', error));
               }
 
               if (response.coverLetterData) {
@@ -2379,7 +2395,9 @@ document.addEventListener('DOMContentLoaded', () => {
             setPdfContext(pageUrl, review, response.jobMeta);
 
             if (trackerCaptureEnabled && tab) {
-              saveApplicationToTracker(resumeData, trackerTab, selectedResumeId, selectedStyle);
+              saveApplicationToTracker(resumeData, trackerTab, selectedResumeId, selectedStyle)
+                .then(() => refreshTrackButton())
+                .catch((error) => console.warn('[Tracker] capture failed:', error));
             }
 
             let letterSheet = null;
@@ -2567,31 +2585,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // --- NEW badge on Quick Download (permanently dismissed after first hover) ---
-  const quickDownloadNewBadge = document.getElementById('quickDownloadNewBadge');
-  chrome.storage.local.get('quickDownloadNewBadgeDismissed', (data) => {
-    if (data.quickDownloadNewBadgeDismissed) {
-      if (quickDownloadNewBadge) quickDownloadNewBadge.remove();
-    } else if (quickDownloadNewBadge) {
-      quickDownloadBtn.classList.add('has-badge');
-      const dismiss = () => {
-        quickDownloadNewBadge.classList.add('gone');
-        quickDownloadNewBadge.addEventListener('transitionend', () => quickDownloadNewBadge.remove(), { once: true });
-        quickDownloadBtn.classList.remove('has-badge');
-        chrome.storage.local.set({ quickDownloadNewBadgeDismissed: true });
-      };
-      quickDownloadBtn.addEventListener('mouseenter', dismiss, { once: true });
-      quickDownloadBtn.addEventListener('focus', dismiss, { once: true });
-    }
-  });
-
   // --- What's New modal (once per version) ---
   const whatsNewModal = document.getElementById('whatsNewModal');
   const whatsNewGotBtn = document.getElementById('whatsNewGotBtn');
   const whatsNewPlansBtn = document.getElementById('whatsNewPlansBtn');
   const whatsNewVersionEl = document.getElementById('whatsNewVersion');
-  const ANNOUNCEMENT_VERSION = '11.0.1';
-  const ANNOUNCEMENT_SEEN_VALUE = '11.0.1';
+  const ANNOUNCEMENT_VERSION = '11.1.0';
+  const ANNOUNCEMENT_SEEN_VALUE = '11.1.0';
 
   function dismissWhatsNew() {
     chrome.storage.local.set({ lastSeenAnnouncement: ANNOUNCEMENT_SEEN_VALUE });
@@ -2632,8 +2632,89 @@ document.addEventListener('DOMContentLoaded', () => {
     return { company: '', role: t };
   }
 
-  function saveApplicationToTracker(resumeData, tab, resumeIdUsed, resumeStyle) {
-    if (!tab) return;
+  function urlKeyOf(url) {
+    const store = window.PocketResumePdfStore;
+    const value = String(url || '').trim();
+    if (!value) return '';
+    return store && typeof store.normalizeUrlKey === 'function' ? store.normalizeUrlKey(value) : value;
+  }
+
+  let trackingBusy = false;
+
+  function setTrackState(tracked, busy) {
+    if (!trackJobBtn) return;
+    const isBusy = busy === true;
+    trackJobBtn.classList.toggle('tracked', !isBusy && tracked === true);
+    trackJobBtn.dataset.tracked = !isBusy && tracked === true ? 'true' : 'false';
+    trackJobBtn.disabled = isBusy;
+    if (trackJobLabel) {
+      trackJobLabel.textContent = isBusy ? 'Tracking…' : (tracked === true ? 'Tracked' : 'Track');
+    }
+  }
+
+  async function refreshTrackButton() {
+    if (!trackJobBtn || trackingBusy) return;
+    const key = urlKeyOf(activePageUrl);
+    if (!key) {
+      setTrackState(false, false);
+      return;
+    }
+    const data = await chrome.storage.local.get('applications');
+    const apps = Array.isArray(data.applications) ? data.applications : [];
+    const tracked = apps.some((app) => app && urlKeyOf(app.url) === key);
+    setTrackState(tracked, false);
+  }
+
+  async function trackCurrentJob() {
+    if (!trackJobBtn || trackingBusy) return;
+    trackingBusy = true;
+    setTrackState(false, true);
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tab || !tab.id) {
+        setError('Open the job posting tab first.', 'resume');
+        return;
+      }
+      const response = await new Promise((resolve) => {
+        chrome.runtime.sendMessage({ type: 'TRACK_JOB', payload: { tabId: tab.id } }, (reply) => {
+          if (chrome.runtime.lastError) {
+            resolve({ status: 'error', message: chrome.runtime.lastError.message });
+            return;
+          }
+          resolve(reply || { status: 'error', message: 'No reply from the page reader.' });
+        });
+      });
+      if (!response || response.status !== 'success') {
+        setError(response?.message || 'Could not read this posting. Reload it and try again.', 'resume');
+        return;
+      }
+      const pageUrl = response.pageUrl || tab.url || '';
+      const pageTitle = response.pageTitle || tab.title || '';
+      activePageUrl = pageUrl;
+      activePageTitle = pageTitle;
+      lastJobMeta = response.jobMeta || null;
+      const review = await maybeShowJdReview(response.jobMeta || {}, response.report || null, pageUrl, { force: true });
+      if (!review) return;
+      if (!review.skipped) await saveJdCorrections(pageUrl, response.jobMeta || {}, review.values || {});
+      const values = review.values || {};
+      await saveApplicationToTracker({
+        company: values.company || '',
+        position: values.title || '',
+        location: values.location || '',
+        recruiterName: values.recruiterName || ''
+      }, { ...tab, url: pageUrl, title: pageTitle }, null, null, 'tracked');
+      renderFiles();
+    } catch (error) {
+      console.error('[Tracker] Track failed:', error);
+      setError(error.message || 'Could not add this posting to the tracker.', 'resume');
+    } finally {
+      trackingBusy = false;
+      refreshTrackButton().catch(() => {});
+    }
+  }
+
+  async function saveApplicationToTracker(resumeData, tab, resumeIdUsed, resumeStyle, sourceOverride) {
+    if (!tab) return null;
 
     const aiCompany = typeof resumeData?.company === 'string' ? resumeData.company.trim() : '';
     const aiRole = typeof resumeData?.position === 'string' && resumeData.position.trim()
@@ -2649,6 +2730,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!aiCompany && !aiRole) {
       sourceTag = titleParsed.company || titleParsed.role ? 'title-heuristic' : 'fallback';
     }
+    if (sourceOverride) sourceTag = sourceOverride;
     console.info('[Tracker] Captured application', { company, role, recruiterName: aiRecruiterName, sourceTag });
     if (!company && !role) {
       console.warn('[Tracker] Capture fallback: no company/role available', {
@@ -2675,16 +2757,35 @@ document.addEventListener('DOMContentLoaded', () => {
       source: sourceTag,
       updatedAt: Date.now()
     };
-    chrome.storage.local.get('applications', (data) => {
-      const apps = Array.isArray(data.applications) ? data.applications : [];
-      const existingIdx = apps.findIndex((a) => a.url && a.url === application.url && a.status === 'saved');
-      if (existingIdx >= 0) {
-        apps[existingIdx] = { ...apps[existingIdx], ...application, id: apps[existingIdx].id, dateSaved: apps[existingIdx].dateSaved, updatedAt: Date.now() };
-      } else {
-        apps.push(application);
-      }
-      chrome.storage.local.set({ applications: apps });
-    });
+
+    const data = await chrome.storage.local.get('applications');
+    const apps = Array.isArray(data.applications) ? data.applications : [];
+    const applicationKey = urlKeyOf(application.url);
+    const existingIdx = applicationKey
+      ? apps.findIndex((app) => app && urlKeyOf(app.url) === applicationKey)
+      : -1;
+    if (existingIdx >= 0) {
+      const current = apps[existingIdx] || {};
+      apps[existingIdx] = {
+        ...current,
+        id: current.id || application.id,
+        company: application.company || current.company || '',
+        role: application.role || current.role || '',
+        url: application.url || current.url || '',
+        recruiterName: application.recruiterName || current.recruiterName || '',
+        recruiterEmail: application.recruiterEmail || current.recruiterEmail || '',
+        resumeIdUsed: current.resumeIdUsed || application.resumeIdUsed,
+        resumeStyle: current.resumeStyle || application.resumeStyle,
+        source: current.source || application.source,
+        status: current.status || application.status,
+        dateSaved: current.dateSaved || application.dateSaved,
+        updatedAt: Date.now()
+      };
+    } else {
+      apps.push(application);
+    }
+    await chrome.storage.local.set({ applications: apps });
+    return apps;
   }
 
   generateBtn.addEventListener('click', () => runGeneration('resume'));
@@ -2859,295 +2960,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function buildProfessionalPdf(data) {
-    const { jsPDF } = window.jspdf;
-
-    // Blue accent matching the reference resume
-    const HEADER_COLOR = '#1A5DC0';
-    const HEADER_RGB = [26, 93, 192];
-
-    // Progressive configs: default → tightest (for auto-fit loop)
-    const configs = [
-      { margin: 40, nameSize: 14, subtitleSize: 11, contactSize: 10, headerSize: 12, bodySize: 11, lineHeight: 1.3, sectionTopGap: 8, sectionBottomGap: 14, bulletBottom: 2, jobBottom: 4, startY: 45, bulletIndent: 12 },
-      { margin: 38, nameSize: 14, subtitleSize: 10.5, contactSize: 9.5, headerSize: 11.5, bodySize: 10.5, lineHeight: 1.2, sectionTopGap: 6, sectionBottomGap: 12, bulletBottom: 1.5, jobBottom: 3, startY: 42, bulletIndent: 11 },
-      { margin: 36, nameSize: 13, subtitleSize: 10, contactSize: 9, headerSize: 11, bodySize: 10, lineHeight: 1.15, sectionTopGap: 4, sectionBottomGap: 10, bulletBottom: 1, jobBottom: 2, startY: 40, bulletIndent: 10 },
-      { margin: 32, nameSize: 13, subtitleSize: 9.5, contactSize: 9, headerSize: 10.5, bodySize: 9.5, lineHeight: 1.1, sectionTopGap: 3, sectionBottomGap: 8, bulletBottom: 0.5, jobBottom: 1.5, startY: 38, bulletIndent: 10 },
-    ];
-
-    // --- Sanitise text for standard PDF fonts ---
-    function sanitize(text) {
-      if (!text) return '';
-      return text.replace(/[^\x00-\x7F]/g, (char) => {
-        if (char === '\u2018' || char === '\u2019') return "'";
-        if (char === '\u201C' || char === '\u201D') return '"';
-        if (char === '\u2013' || char === '\u2014') return '-';
-        if (char === '\u2022') return '';
-        return ' ';
-      }).trim();
+    const api = window.PocketResumePdf;
+    if (!api || typeof api.buildProfessionalPdf !== 'function') {
+      throw new Error('Resume PDF renderer failed to load.');
     }
-
-    // --- Core renderer (driven by cfg) ---
-    function renderResume(doc, cfg) {
-      const pageWidth = doc.internal.pageSize.getWidth();
-      const pageHeight = doc.internal.pageSize.getHeight();
-      const contentWidth = pageWidth - cfg.margin * 2;
-      let y = cfg.startY;
-
-      // --- Helpers ---
-      function checkPageBreak(h) {
-        if (y + h > pageHeight - cfg.margin) { doc.addPage(); y = cfg.startY; }
-      }
-
-      function addText(text, fontSize, fontStyle, options) {
-        if (!text) return;
-        options = options || {};
-        const align = options.align || 'left';
-        const color = options.color || '#000000';
-        const maxWidth = options.maxWidth || contentWidth;
-        const bottomSpacing = options.bottomSpacing || 0;
-
-        doc.setFontSize(fontSize);
-        doc.setFont('helvetica', fontStyle);
-        doc.setTextColor(color);
-
-        const clean = sanitize(text);
-        const lines = doc.splitTextToSize(clean, maxWidth);
-        const height = lines.length * fontSize * cfg.lineHeight;
-        checkPageBreak(height);
-
-        if (align === 'center') doc.text(lines, pageWidth / 2, y, { align: 'center' });
-        else if (align === 'right') doc.text(lines, pageWidth - cfg.margin, y, { align: 'right' });
-        else doc.text(lines, cfg.margin, y);
-
-        y += height + bottomSpacing;
-      }
-
-      function addSectionHeader(title) {
-        checkPageBreak(25);
-        y += cfg.sectionTopGap;
-
-        doc.setFontSize(cfg.headerSize);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(HEADER_COLOR);
-        doc.text(title.toUpperCase(), cfg.margin, y);
-
-        y += 5;
-        doc.setLineWidth(0.75);
-        doc.setDrawColor(HEADER_RGB[0], HEADER_RGB[1], HEADER_RGB[2]);
-        doc.line(cfg.margin, y, pageWidth - cfg.margin, y);
-
-        y += cfg.sectionBottomGap;
-      }
-
-      function addBullet(text) {
-        doc.setFontSize(cfg.bodySize);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor('#000000');
-
-        const clean = sanitize(text);
-        const maxWidth = contentWidth - cfg.bulletIndent;
-        const lines = doc.splitTextToSize(clean, maxWidth);
-        const height = lines.length * cfg.bodySize * cfg.lineHeight;
-        checkPageBreak(height);
-
-        doc.setFillColor(0, 0, 0);
-        doc.circle(cfg.margin + 3, y - cfg.bodySize / 3, 1.5, 'F');
-        doc.text(lines, cfg.margin + cfg.bulletIndent, y);
-        y += height + cfg.bulletBottom;
-      }
-
-      // Inline list with bullet-dot separators (skills / certifications)
-      function addInlineList(items) {
-        const fs = cfg.bodySize;
-        doc.setFontSize(fs);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor('#000000');
-
-        const h = fs * cfg.lineHeight;
-        const bRadius = 1.5;
-        const bGap = 4;
-        const sanitized = items.map(s => sanitize(s)).filter(Boolean);
-        let cx = cfg.margin;
-        checkPageBreak(h);
-
-        sanitized.forEach((text, i) => {
-          doc.setFontSize(fs);
-          doc.setFont('helvetica', 'normal');
-          const tw = doc.getTextWidth(text);
-
-          if (cx > cfg.margin && cx + tw > pageWidth - cfg.margin) { cx = cfg.margin; y += h; checkPageBreak(h); }
-
-          if (tw > contentWidth) {
-            const wrapped = doc.splitTextToSize(text, contentWidth);
-            wrapped.forEach((line, li) => {
-              checkPageBreak(h); doc.text(line, cfg.margin, y);
-              if (li < wrapped.length - 1) { y += h; cx = cfg.margin; } else { cx = cfg.margin + doc.getTextWidth(line); }
-            });
-          } else {
-            doc.text(text, cx, y); cx += tw;
-          }
-
-          if (i < sanitized.length - 1) {
-            const totalBW = bGap + bRadius * 2 + bGap;
-            if (cx + totalBW > pageWidth - cfg.margin) { cx = cfg.margin; y += h; checkPageBreak(h); }
-            cx += bGap;
-            doc.setFillColor(0, 0, 0);
-            doc.circle(cx + bRadius, y - fs / 3, bRadius, 'F');
-            cx += bRadius * 2 + bGap;
-          }
-        });
-
-        y += h + cfg.sectionTopGap;
-      }
-
-      // Entry header row: "Bold Primary  |  Italic Secondary"  ...  Period (right)
-      function addEntryHeader(primary, secondary, period) {
-        doc.setFontSize(cfg.bodySize);
-        doc.setTextColor('#000000');
-
-        const cleanPeriod = sanitize(period);
-        const cleanPrimary = sanitize(primary);
-        const cleanSecondary = sanitize(secondary);
-
-        // Period (right)
-        doc.setFont('helvetica', 'normal');
-        const periodWidth = cleanPeriod ? doc.getTextWidth(cleanPeriod) : 0;
-        if (cleanPeriod) doc.text(cleanPeriod, pageWidth - cfg.margin, y, { align: 'right' });
-
-        const availableWidth = contentWidth - periodWidth - 15;
-
-        // Primary (bold)
-        doc.setFont('helvetica', 'bold');
-        doc.text(cleanPrimary, cfg.margin, y);
-        const primaryWidth = doc.getTextWidth(cleanPrimary);
-
-        // " | " + Secondary (italic)
-        if (cleanSecondary) {
-          const sep = '  |  ';
-          doc.setFont('helvetica', 'normal');
-          const sepWidth = doc.getTextWidth(sep);
-          doc.setFont('helvetica', 'italic');
-          const secWidth = doc.getTextWidth(cleanSecondary);
-
-          if (primaryWidth + sepWidth + secWidth <= availableWidth) {
-            doc.setFont('helvetica', 'normal');
-            doc.text(sep, cfg.margin + primaryWidth, y);
-            doc.setFont('helvetica', 'italic');
-            doc.text(cleanSecondary, cfg.margin + primaryWidth + sepWidth, y);
-          } else {
-            y += cfg.bodySize * cfg.lineHeight;
-            doc.setFont('helvetica', 'italic');
-            doc.text(cleanSecondary, cfg.margin, y);
-          }
-        }
-
-        y += cfg.bodySize * cfg.lineHeight;
-      }
-
-      // ========================
-      // === RENDERING LOGIC  ===
-      // ========================
-
-      // 1. Name
-      addText(data.name, cfg.nameSize, 'bold', { align: 'center', bottomSpacing: 2 });
-
-      // 2. Subtitle
-      if (data.subtitle) {
-        addText(data.subtitle, cfg.subtitleSize, 'normal', { align: 'center', color: HEADER_COLOR, bottomSpacing: 3 });
-      }
-
-      // 3. Contact
-      addText(data.contact, cfg.contactSize, 'normal', { align: 'center', bottomSpacing: 8 });
-
-      // 4. Summary
-      if (data.summary) {
-        addSectionHeader('Professional Summary');
-        addText(data.summary, cfg.bodySize, 'normal', { bottomSpacing: 4 });
-      }
-
-      // 5. Skills
-      if (data.skills && data.skills.length > 0) {
-        addSectionHeader('Skills');
-        addInlineList(data.skills);
-      }
-
-      // 6. Experience
-      if (data.experience && data.experience.length > 0) {
-        addSectionHeader('Experience');
-        data.experience.forEach(exp => {
-          checkPageBreak(30);
-          const location = (exp.location && !/^n\/a$/i.test(exp.location)) ? exp.location : '';
-          const company = exp.company + (location ? ' \u2014 ' + location : '');
-          const period = (exp.period && !/^n\/a$/i.test(exp.period)) ? exp.period : '';
-          addEntryHeader(exp.title, company, period);
-          y += 2;
-          if (exp.points && Array.isArray(exp.points)) { exp.points.forEach(p => addBullet(p)); }
-          y += cfg.jobBottom;
-        });
-      }
-
-      // 7. Featured Projects
-      if (data.projects && data.projects.length > 0) {
-        addSectionHeader('Featured Projects');
-        data.projects.forEach(proj => {
-          checkPageBreak(30);
-          // Support old schema (name/description) and new schema (title/platform/period/points)
-          const title = proj.title || proj.name || '';
-          const platform = proj.platform || '';
-          const period = proj.period || '';
-          addEntryHeader(title, platform, period);
-
-          if (proj.points && Array.isArray(proj.points)) {
-            y += 2;
-            proj.points.forEach(p => addBullet(p));
-          } else if (proj.description) {
-            addText(proj.description, cfg.bodySize, 'normal', { bottomSpacing: 4 });
-          }
-          y += cfg.jobBottom;
-        });
-      }
-
-      // 8. Education
-      if (data.education && data.education.length > 0) {
-        addSectionHeader('Education');
-        data.education.forEach(edu => {
-          checkPageBreak(20);
-          const yearText = (edu.year && !/^n\/a$/i.test(edu.year)) ? edu.year : '';
-          addEntryHeader(edu.degree, edu.school, yearText);
-          y += 2;
-        });
-      }
-
-      // 9. Certifications (inline)
-      if (data.certifications && data.certifications.length > 0) {
-        addSectionHeader('Certifications');
-        // Support old schema (array of objects) and new schema (array of strings)
-        const certStrings = data.certifications.map(cert => {
-          if (typeof cert === 'string') return cert;
-          let text = cert.name || '';
-          const issuer = (cert.issuer && !/^(n\/a|none|unknown|ongoing)$/i.test(cert.issuer)) ? cert.issuer : '';
-          const yr = (cert.year && !/^(n\/a|none|unknown|ongoing|present)$/i.test(cert.year)) ? cert.year : '';
-          if (issuer) text += ' - ' + issuer;
-          if (yr) text += ' (' + yr + ')';
-          return text;
-        }).filter(Boolean);
-        addInlineList(certStrings);
-      }
-    }
-
-    // --- Auto-fit loop: use the first config that fits one page ---
-    const filename = `Resume_${(data.name || 'Generated').replace(/\s+/g, '_')}.pdf`;
-    for (const cfg of configs) {
-      const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'letter' });
-      renderResume(doc, cfg);
-      if (doc.internal.getNumberOfPages() === 1) {
-        return { doc, pages: 1, filename };
-      }
-    }
-
-    // Fallback: keep the tightest attempt even if it spills to a second page
-    const fallbackDoc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'letter' });
-    renderResume(fallbackDoc, configs[configs.length - 1]);
-    return { doc: fallbackDoc, pages: fallbackDoc.internal.getNumberOfPages(), filename };
+    return api.buildProfessionalPdf(data);
   }
 
   function generateCoverLetterPDF(data) {
@@ -3455,6 +3272,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   setupFiles();
   refreshActivePage();
+  refreshTrackButton().catch(() => {});
   chrome.tabs.onActivated.addListener(() => refreshActivePage());
   chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     if (changeInfo && changeInfo.status === 'complete') refreshActivePage();

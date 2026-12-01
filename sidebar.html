@@ -668,6 +668,16 @@
       outline-offset: 1px;
     }
 
+    .list-row.tracked .row-icon,
+    .list-row.tracked .list-row-label {
+      color: var(--accent-green);
+    }
+
+    .list-row.tracked:hover .row-icon,
+    .list-row.tracked:hover .list-row-label {
+      color: var(--accent-green);
+    }
+
     .list-row-left {
       display: flex;
       align-items: center;
@@ -724,41 +734,14 @@
       transition: opacity 180ms var(--ease), transform 180ms var(--ease);
     }
 
-    /* Badge-bearing row: same 43px height, tighter label so nothing clips. */
-    .list-row.has-badge {
-      min-height: 43px;
-      gap: 4px;
-    }
-
-    .list-row.has-badge .list-row-label {
-      font-size: 10px;
-      letter-spacing: -0.01em;
-    }
-
-    .list-row.has-badge .row-icon {
-      width: 15px;
-      height: 15px;
-    }
-
-    .list-row.has-badge .tracker-new-badge {
-      font-size: 0.42rem;
-      padding: 1px 3px;
-    }
-
     /* ---------- offline notes ------------------------------------------- */
 
-    .offline-notice,
     .offline-report,
     .offline-letter-note {
       margin: 0 0 7px;
       font-size: 0.68rem;
       line-height: 1.5;
       color: var(--ink-3);
-    }
-
-    .offline-notice {
-      padding-left: 8px;
-      border-left: 2px solid var(--rule);
     }
 
     .offline-report {
@@ -1203,6 +1186,30 @@
       animation: fileCardOut 180ms var(--ease) forwards;
     }
 
+    .file-card.pinned {
+      border-color: var(--rule-strong);
+      background: var(--paper);
+    }
+
+    .file-card.pinned::before {
+      content: "";
+      flex-shrink: 0;
+      width: 3px;
+      align-self: stretch;
+      margin: -7px 0 -7px -8px;
+      border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+      background: var(--accent-green);
+    }
+
+    .file-btn.pin {
+      color: var(--accent-green);
+    }
+
+    .file-btn.pin:hover {
+      border-color: var(--accent-green);
+      background: var(--accent-green-wash);
+    }
+
     @keyframes fileCardIn {
       from { opacity: 0; transform: translateY(3px); }
       to { opacity: 1; transform: none; }
@@ -1308,9 +1315,9 @@
       border-color: var(--ink-3);
     }
 
-    /* ---------- footer / delete zone ----------------------------------- */
+    /* ---------- footer / ready-made upload ------------------------------ */
 
-    .drop-zone {
+    .upload-zone {
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1324,21 +1331,28 @@
       font-size: 0.54rem;
       letter-spacing: 0.06em;
       text-align: center;
+      cursor: pointer;
       transition: border-color var(--ease), color var(--ease),
         background-color var(--ease);
     }
 
-    .drop-zone svg {
+    .upload-zone:hover {
+      border-color: var(--rule-strong);
+      color: var(--ink);
+      background: var(--paper-3);
+    }
+
+    .upload-zone svg {
       width: 12px;
       height: 12px;
       flex-shrink: 0;
     }
 
-    .drop-zone.dragging {
-      border-color: var(--accent-red);
+    .upload-zone.busy {
       border-style: solid;
-      background: var(--accent-red-wash);
-      color: var(--accent-red);
+      border-color: var(--ink-3);
+      color: var(--ink-2);
+      pointer-events: none;
     }
 
     /* ---------- modals -------------------------------------------------- */
@@ -1713,10 +1727,6 @@
         font-size: 11.5px;
       }
 
-      .list-row.has-badge .list-row-label {
-        font-size: 9.5px;
-      }
-
       .tracker-new-badge {
         position: absolute;
         top: -3px;
@@ -1906,7 +1916,6 @@
     <span id="coverLetterLabel">Generate Cover Letter</span>
   </button>
 
-  <p class="offline-notice" id="offlineNotice">On-device engine: your saved profile is matched to this posting. No API key, no upload, wording never rewritten.</p>
   <p class="offline-report" id="offlineReport"></p>
   <p class="offline-letter-note" id="offlineLetterNote" style="display: none;"><span id="offlineLetterNoteText">Cover letter not set up —</span> <button type="button" id="offlineLetterSettingsBtn" class="offline-letter-link">add one in Settings</button></p>
 
@@ -1919,12 +1928,11 @@
       <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
     </button>
 
-    <button id="quickDownloadBtn" class="list-row glass" type="button">
+    <button id="trackJobBtn" class="list-row glass" type="button" title="Add this posting to the tracker without generating a resume">
       <span class="list-row-left">
-        <svg class="row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        <span class="list-row-label">Quick Download</span>
+        <svg class="row-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/><path d="m9.5 10 2 2 3.5-3.5"/></svg>
+        <span class="list-row-label" id="trackJobLabel">Track</span>
       </span>
-      <span id="quickDownloadNewBadge" class="tracker-new-badge">New</span>
     </button>
   </div>
 
@@ -1983,10 +1991,11 @@
   </div>
 
   <footer class="app-footer">
-    <div class="drop-zone" id="dropZone">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-      <span>Drop a file here to delete it</span>
-    </div>
+    <label class="upload-zone" id="uploadResumeLabel" title="Keep a ready-made PDF in the panel for quick uploads">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 8 12 3 17 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <span id="uploadResumeText">Upload a ready-made resume (PDF)</span>
+      <input type="file" id="uploadResumeInput" accept="application/pdf,.pdf" hidden>
+    </label>
   </footer>
 
   </div>
@@ -2144,14 +2153,14 @@
       <div class="onboarding-icon" aria-hidden="true">
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="m5.6 5.6 2.8 2.8"/><path d="m15.6 15.6 2.8 2.8"/><path d="m18.4 5.6-2.8 2.8"/><path d="m8.4 15.6-2.8 2.8"/></svg>
       </div>
-      <h2>New in <span id="whatsNewVersion"></span> &mdash; uploads land where you aim</h2>
+      <h2>New in <span id="whatsNewVersion"></span> &mdash; track it, or bring your own PDF</h2>
       <p class="error-message">
-        Dropping or attaching a cover letter now fills the Cover Letter field on forms that ask for both files. Before, the resume was picked every time and the letter overwrote it.
+        Quick Download moved to Settings, where every resume has its own PDF button. The panel now uses that row for Track, and a ready-made resume can live in the panel for quick uploads.
       </p>
       <ul class="whatsnew-collected">
-        <li><strong>Right field, right file.</strong> The panel tells the page which file it is carrying, so a Resume and a Cover Letter upload stay side by side.</li>
-        <li><strong>Drop where you mean it.</strong> When two upload fields look the same, the field under your pointer gets the file.</li>
-        <li><strong>No silent overwrite.</strong> If the page only takes the other kind of file, the attach stops and tells you instead of replacing what is already there.</li>
+        <li><strong>Track without generating.</strong> On a posting you are applying to with a premade resume, press Track, fix the job details, and it lands in the tracker. Tracked means it is there.</li>
+        <li><strong>Download from Settings.</strong> Each resume tab has a PDF button that renders it in the style you picked.</li>
+        <li><strong>Pin a ready-made resume.</strong> Upload a PDF at the bottom of the panel, then Attach or drag it onto any application. Pinned files stay when the posting changes; unpin or delete them any time.</li>
       </ul>
       <div class="onboarding-actions">
         <button id="whatsNewPlansBtn" class="cloud-primary-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Open Settings</span></button>
@@ -2163,6 +2172,7 @@
   <script src="libs/jspdf.umd.min.js"></script>
   <script src="cloud-sync-core.js"></script>
   <script src="resume-renderers.js"></script>
+  <script src="resume-pdf.js"></script>
   <script type="module" src="resume-html.js"></script>
   <script type="module" src="pdf-store.js"></script>
   <script type="module" src="jd-corrections.js"></script>

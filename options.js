@@ -293,6 +293,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  const DOWNLOAD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
 
   function getActiveResume() {
     return resumes[activeTabIndex] || null;
@@ -1347,6 +1348,104 @@ My resume:
   }
 
 
+  function downloadPdfFile(doc, filename) {
+    const name = String(filename || 'Resume.pdf');
+    const fallback = () => {
+      try {
+        doc.save(name);
+      } catch (error) {
+        console.error('[Download] browser download failed:', error);
+      }
+    };
+    if (!chrome.downloads || typeof chrome.downloads.download !== 'function') {
+      fallback();
+      return;
+    }
+    try {
+      const blob = doc.output('blob');
+      const url = URL.createObjectURL(blob);
+      chrome.downloads.download({ url, filename: name, saveAs: false }, (downloadId) => {
+        if (chrome.runtime.lastError || downloadId === undefined) {
+          URL.revokeObjectURL(url);
+          fallback();
+          return;
+        }
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      });
+    } catch (error) {
+      console.warn('[Download] blob export failed:', error);
+      fallback();
+    }
+  }
+
+  async function downloadActiveResumePdf() {
+    const resume = getActiveResume();
+    if (!resume) {
+      showStatus('Add a resume first.', 'error', 3000, { blocking: false });
+      return;
+    }
+    saveCurrentTabToState();
+    const raw = String(resume.jsonContent || '').trim();
+    if (!raw) {
+      showStatus('Build this resume first — paste and parse it, then try again.', 'error', 4500, { blocking: false });
+      return;
+    }
+    let data;
+    try {
+      data = JSON.parse(sanitizeJsonControlChars(raw));
+    } catch (error) {
+      console.error('[Download] could not read the saved resume:', error);
+      showStatus('Could not read the saved resume. Paste it again and confirm the parse.', 'error', 4500, { blocking: false });
+      return;
+    }
+
+    const settings = await chrome.storage.local.get(['resumeType', 'resumeFitWarningHidden']);
+    const layout = settings.resumeType === 'deedy' || settings.resumeType === 'academic-cv'
+      ? settings.resumeType
+      : 'pocketresume';
+    showStatus('Building the PDF…', 'loading', 0, { blocking: false });
+    try {
+      let built;
+      if (layout === 'pocketresume') {
+        const api = window.PocketResumePdf;
+        if (!api || typeof api.buildProfessionalPdf !== 'function') throw new Error('The PDF renderer did not load.');
+        built = api.buildProfessionalPdf(data);
+        if (built.pages > 1 && settings.resumeFitWarningHidden !== true) {
+          const proceed = confirm(`This resume runs to ${built.pages} pages in the Professional layout. Download it anyway?`);
+          if (!proceed) {
+            showStatus('Download cancelled.', 'info', 2200, { blocking: false });
+            return;
+          }
+        }
+      } else {
+        const renderers = window.ResumeRenderers;
+        if (!renderers || typeof renderers.generateResumePDF !== 'function') throw new Error('The PDF renderer did not load.');
+        let captured = null;
+        const previous = window.PocketResumeSavePdf;
+        window.PocketResumeSavePdf = (doc, filename) => {
+          captured = { doc, filename };
+        };
+        try {
+          renderers.generateResumePDF(data, 'professional', layout);
+        } finally {
+          if (previous === undefined) delete window.PocketResumeSavePdf;
+          else window.PocketResumeSavePdf = previous;
+        }
+        if (!captured || !captured.doc) throw new Error('That layout produced no PDF.');
+        built = {
+          doc: captured.doc,
+          filename: captured.filename || 'Resume.pdf',
+          pages: captured.doc.internal.getNumberOfPages()
+        };
+      }
+      downloadPdfFile(built.doc, built.filename);
+      showStatus(`Downloading ${built.filename}.`, 'success', 3500, { blocking: false });
+    } catch (error) {
+      console.error('[Download] PDF failed:', error);
+      showStatus(error.message || 'Could not build the PDF.', 'error', 5000, { blocking: false });
+    }
+  }
+
   function saveCurrentTabToState() {
     resumes.forEach((resume, index) => {
       const labelInput = document.getElementById('resumeLabelInput');
@@ -1802,6 +1901,7 @@ My resume:
         </div>
         <input type="text" id="resumeLabelInput" class="resume-label-input"
                placeholder="Label (e.g. Project Manager)" value="${escapeAttr(resume.label)}" maxlength="40">
+        <button type="button" class="download-tab-btn" id="downloadResumePdfBtn" title="Download this resume as a PDF">${DOWNLOAD_ICON}<span>PDF</span></button>
         <button type="button" class="duplicate-tab-btn" id="duplicateTabBtn"${resumes.length >= MAX_RESUMES ? ' disabled title="Three resumes is the limit — delete one first"' : ' title="Copy this resume into a new slot"'}>${COPY_ICON}<span>Duplicate</span></button>
         ${resumes.length > 1 ? '<button type="button" class="delete-tab-btn" id="deleteTabBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg><span>Delete</span></button>' : ''}
       </div>
@@ -1965,6 +2065,13 @@ My resume:
         loadCoverLetterEditor();
         runAutoSync();
         showStatus(`Copied "${source.label || 'this resume'}" into a new slot.`, 'success', 3500);
+      });
+    }
+
+    const downloadPdfBtn = document.getElementById('downloadResumePdfBtn');
+    if (downloadPdfBtn) {
+      downloadPdfBtn.addEventListener('click', () => {
+        downloadActiveResumePdf();
       });
     }
 
