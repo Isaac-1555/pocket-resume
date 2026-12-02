@@ -70,6 +70,7 @@ npm run test:align      # determinism + no-invented-numbers checks (no network)
 npm run test:render     # PDF layout: one-page fit, margins, pagination, duplication
 npm run test:directories # title/location matching, selection, learning (no network)
 npm run test:titles     # job-title extraction: ATS wrappers, candidates, iframes, fallback (no network)
+npm run test:timeline   # tracker daily buckets: applied-date precedence, local days, DST (no network)
 ```
 
 ### Update vendored LDRS loader
@@ -104,7 +105,7 @@ Requires `CONVEX_DEPLOYMENT` in `.env.local`. Generated code goes to `convex/_ge
 
 ### Tests / lint
 
-`npm run test:access` (free-access guard: no `signin_required` / `plan_required` gate, the worker always allows, sync needs a session only, no access window or trial plumbing, the tracker has no lock, the docs say sign-in is optional), `npm run test:align` (determinism, no-invented-numbers, parser fixtures, normalization), `npm run test:render` (Double Sided one-page fit, no text below the page margin, Academic CV pagination + footer, no duplicated projects), `npm run test:formfill` (form filler matchers and the resume → profile map), `npm run test:formfill-dom` (form filler detection and filling against BambooHR/Ashby/Lever markup in Chromium), `npm run test:pdfstore` (file shelf URL keys and eviction rules), `npm run test:jdcorrections` (remembered job details: exact/path/signature lookup, legacy entries, dedupe), `npm run test:companydir` (company sanitization, matching, learning, persistence, failure fallbacks), `npm run test:directories` (title/location sanitization, abbreviation matching, multi-location selection, conservative rewrites, learning, bundled datasets), `npm run test:titles` (job-title extraction: ATS wrappers, separator handling, candidate arbitration, frame-only pages, resume-subtitle fallback), `npm run test:resumehtml` (the paper sheet: every populated section, escaping, empty sections, no invented values) and `npm run test:feedback` (feedback validation, payload, error mapping) are the automated checks. No linter. Otherwise: load unpacked, generate signed out, inspect the PDF + the service worker console.
+`npm run test:access` (free-access guard: no `signin_required` / `plan_required` gate, the worker always allows, sync needs a session only, no access window or trial plumbing, the tracker has no lock, the docs say sign-in is optional), `npm run test:align` (determinism, no-invented-numbers, parser fixtures, normalization), `npm run test:render` (Double Sided one-page fit, no text below the page margin, Academic CV pagination + footer, no duplicated projects), `npm run test:formfill` (form filler matchers and the resume → profile map), `npm run test:formfill-dom` (form filler detection and filling against BambooHR/Ashby/Lever markup in Chromium), `npm run test:pdfstore` (file shelf URL keys and eviction rules), `npm run test:jdcorrections` (remembered job details: exact/path/signature lookup, legacy entries, dedupe), `npm run test:companydir` (company sanitization, matching, learning, persistence, failure fallbacks), `npm run test:directories` (title/location sanitization, abbreviation matching, multi-location selection, conservative rewrites, learning, bundled datasets), `npm run test:titles` (job-title extraction: ATS wrappers, separator handling, candidate arbitration, frame-only pages, resume-subtitle fallback), `npm run test:timeline` (tracker timeline: applied-date precedence, local-day keys, 30-day window, month rollover, DST), `npm run test:resumehtml` (the paper sheet: every populated section, escaping, empty sections, no invented values) and `npm run test:feedback` (feedback validation, payload, error mapping) are the automated checks. No linter. Otherwise: load unpacked, generate signed out, inspect the PDF + the service worker console.
 
 ### Versioning & changelog
 
@@ -119,7 +120,7 @@ Requires `CONVEX_DEPLOYMENT` in `.env.local`. Generated code goes to `convex/_ge
 
 Chrome Web Store upload = a zip with `manifest.json` at the root and **only runtime files**. Include:
 
-`manifest.json`, `background.js`, `content.js`, `form-filler.js`, `form-profile.js`, `feedback.js`, `sidebar.html`, `sidebar.js`, `pdf-store.js`, `options.html`, `options.js`, `tracker.html`, `tracker.js`, `resume-renderers.js`, `resume-pdf.js`, `resume-html.js`, `swarm.html`, `swarm.js`, `resume-align.js`, `resume-parse.js`, `resume-health.js`, `resume-letter.js`, `skill-lexicon.js`, `company-directory.js`, `company-directory-store.js`, `directory-core.js`, `directory-store.js`, `job-title-directory.js`, `job-title-directory-store.js`, `job-location-directory.js`, `job-location-directory-store.js`, `feature-video.js`, `feature-video.css`, `cloud-sync.js`, `cloud-sync-core.js`, `icon.png`, `libs/` (theme.css, fonts, agent-build, logo-mark, jsPDF, ldrs loader, animations, skills lexicon, global company/title/location directories), `assets/tour/`.
+`manifest.json`, `background.js`, `content.js`, `form-filler.js`, `form-profile.js`, `feedback.js`, `sidebar.html`, `sidebar.js`, `pdf-store.js`, `options.html`, `options.js`, `tracker.html`, `tracker.js`, `tracker-timeline.js`, `resume-renderers.js`, `resume-pdf.js`, `resume-html.js`, `swarm.html`, `swarm.js`, `resume-align.js`, `resume-parse.js`, `resume-health.js`, `resume-letter.js`, `skill-lexicon.js`, `company-directory.js`, `company-directory-store.js`, `directory-core.js`, `directory-store.js`, `job-title-directory.js`, `job-title-directory-store.js`, `job-location-directory.js`, `job-location-directory-store.js`, `feature-video.js`, `feature-video.css`, `cloud-sync.js`, `cloud-sync-core.js`, `icon.png`, `libs/` (theme.css, fonts, agent-build, logo-mark, jsPDF, ldrs loader, animations, skills lexicon, global company/title/location directories), `assets/tour/`.
 
 Exclude: `node_modules/`, `dist/`, `.git`, `.github/`, `convex/`, `scripts/`, `src/`, `store-assets/`, `redesign/`, `models/`, `*.md`, `package*.json`, `.env*`. Output to `dist/pocketresume-vX.Y.zip`.
 
@@ -496,7 +497,7 @@ Important keys:
 - `resumeType`: `"professional" | "deedy" | "academic-cv"` (legacy `"faang"` is normalized to `"professional"`)
 - `applicationProfile`: Form Filler answers — `{ firstName, lastName, email, phone, streetAddress, addressLine2, city, state, postalCode, country, salaryAmount, salaryCurrency, salaryPeriod, startDate, yearsExperience, workAuthorized, needsSponsorship, over18, willingToRelocate, remotePreference, linkedin, website, github, eeoOptIn, eeo: { gender, race, hispanicLatino, veteran, disability }, customQA: [{ id, question, answer }], updatedAt }`
 - `appProfileOnboarding`: `{ active: boolean }` — trigger for the Form Filler setup spotlight tour (set by the side panel, consumed by the options page)
-- `lastSeenAnnouncement`: last version whose What's New modal the user saw (`'11.1.0'` current)
+- `lastSeenAnnouncement`: last version whose What's New modal the user saw (`'11.2.0'` current)
 - `parseConfirmedAt`: ms timestamp of the last parsed-resume confirmation
 - `supporterNudgeSeen`: boolean — the one-time supporter nudge in the panel (`#accessReminder`) was shown or dismissed
 - `featureVideoDeclined`: boolean — legacy flag (tour entry points are hidden in v10.0)
@@ -583,6 +584,9 @@ PocketResume/
 ├── sidebar.html / sidebar.js    # Side panel UI + PocketResume PDF generation
 ├── pdf-store.js            # Generated-PDF shelf: storage, URL keys, eviction rules
 ├── jd-corrections.js       # Remembered job details: URL/path/signature keys, merge, save
+├── tracker.html / tracker.js    # Job Tracker board, sankey funnel, metrics, timeline chart
+├── tracker-timeline.js     # Daily buckets for the timeline chart (ESM + window.PocketResumeTimeline)
+├── scripts/test-timeline.mjs # Timeline bucket tests (npm run test:timeline)
 ├── feature-video.js / feature-video.css  # Cursor-follow feature tour over real screenshots (panel-only)
 ├── scripts/capture-tour.mjs # Generates assets/tour/*.webp + frames.js (npm run build:tour)
 ├── options.html / options.js# Settings: resume form, cover letter, account, toggles
@@ -665,6 +669,7 @@ PocketResume/
 - **Change PocketResume PDF layout**: `resume-pdf.js` (`buildProfessionalPdf`; also `generateCoverLetterPDF` in `sidebar.js`).
 - **Change the Settings Download PDF button**: `options.js` (`downloadActiveResumePdf` / `downloadPdfFile`, `#downloadResumePdfBtn` in the `renderTabContent` label row) + the script tags in `options.html`.
 - **Change the Track button**: `background.js` (`TRACK_JOB`, `resolveJdDetails`, `buildJobMeta`) + `sidebar.js` (`trackCurrentJob`, `refreshTrackButton`, `saveApplicationToTracker`, `urlKeyOf`) + `sidebar.html` (`#trackJobBtn`).
+- **Change the tracker timeline chart**: `tracker-timeline.js` (`dayKey`, `applicationTs`, `buildDailyCounts` — pure, local-day buckets) + `tracker.js` (`renderGraph`, `buildTimelineSvg`, `showDrill`) + `tracker.html` (`.timeline-svg` rules) + `scripts/test-timeline.mjs`. The chart is daily, not weekly: a weekly bucket labelled with its Sunday looked stuck on that date all week.
 - **Change Double Sided / Academic CV PDF layouts**: `resume-renderers.js` (`renderDeedyLayout` / `renderAcademicCvLayout`).
 - **Change settings UI / resume management / form editor**: `options.js` (`renderTabContent`, `resumeDraft`, `serializeProfile`) / `options.html`.
 - **Change side panel UI**: `sidebar.html` / `sidebar.js`.

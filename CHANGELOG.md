@@ -1,5 +1,18 @@
 # Changelog
 
+## [11.2.0] — 2026-12-02
+### Fixed
+- **The tracker's "Submissions over time" chart looked stuck on a date.** The bars were weekly, and each bar was labelled with the Sunday that started its week, so every application sent from Nov 29 to Dec 5 increased a bar labelled **11/29** and the label only changed on Sundays. The chart is now daily: one bar per day, today on the right.
+- **Bucket edges followed the clock, not the calendar.** The old chart anchored each week at the current time of day and added a fixed `7 × 24 h`, so an application saved earlier in the day on a week boundary could land in the previous week and DST weeks were an hour wide. Days are now matched by local date key, computed with `new Date(y, m, d - n)` — no millisecond ranges, no DST drift.
+- **The chart ignored the applied date.** A bar counted only the day the card was created, so filling in *Applied date* later never moved the application. It now uses the applied date first and falls back to the save date.
+
+### Changed
+- **The chart covers the last 30 days** instead of 12 weeks, with a count scale, six date labels, a hover count and the current day filled. Clicking a bar (or pressing Enter on it) lists that day's applications in a panel under the chart.
+- **Bars are paper and ink.** The hardcoded blue on a dark baseline is replaced by `libs/theme.css` tokens, so the chart follows the paper/ink theme.
+- **Drafts still count**, so the card is titled *Applications over time* with *sent date, or the day it was added* as the rule, not "Submissions".
+
+Tests: `npm run test:timeline` (`scripts/test-timeline.mjs`) pins applied-date precedence, the save-date fallback, drafts, the 30-day window with month rollover, out-of-window and future entries, and the Mar 8 2026 DST week under `TZ=America/Toronto`.
+
 ## [11.1.0] — 2026-12-01
 ### Added
 - **Track without generating a resume.** The side panel's second row now has **Track** in place of Quick Download. It reads the posting, opens the same job-details dialog, and adds or updates the tracker entry with whatever title, company, location and recipient you confirm. The button reads **Tracked** as soon as that posting is in the tracker — whether it got there from Generate or from Track — and clicking it again reopens the dialog to fix the details.

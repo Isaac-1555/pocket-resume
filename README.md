@@ -31,6 +31,12 @@ Launch copy — one-liners, store listing, posts and the claims this release can
 - **Multi-Profile** — save up to 3 master profiles, switch between them, and duplicate one into a free slot when you want a variant without touching the master
 - **Privacy First** — resumes stay in `chrome.storage.local`; generation and form filling are local, and nothing leaves the browser unless you sign in. The only network calls are the opt-in Resume health/letter providers, the optional sync, and the daily refresh of the public company/title/location lists
 
+### What's New in v11.2.0
+
+- **The tracker timeline is daily.** The old chart grouped applications by week and labelled each bar with its Sunday, so a whole week's applications appeared under one date that never moved. It now shows the last 30 days, one bar per day, with today filled in on the right.
+- **Click a day to see it.** A bar lists the applications added or sent that day, and the count rule is now the applied date when you set one, falling back to the day the card was added.
+- **It follows your theme.** The bars are paper and ink like the rest of the app instead of the old fixed blue.
+
 ### What's New in v11.1.0
 
 - **Track without generating.** Applying with a resume you already have? Press **Track** in the panel, fix the job details, and the posting lands in the tracker. The button reads **Tracked** as soon as it is there.
