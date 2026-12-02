@@ -708,9 +708,11 @@ function renderGraph() {
 
   const timelineCard = document.createElement('div');
   timelineCard.className = 'graph-card timeline-card';
-  timelineCard.innerHTML = `<h2>Submissions over time</h2><p class="sub">Last 12 weeks by week of save date</p>`;
+  timelineCard.innerHTML = `<h2>Applications over time</h2><p class="sub">Last 30 days &middot; sent date, or the day it was added</p>`;
   graph.appendChild(timelineCard);
-  timelineCard.appendChild(buildTimelineSvg());
+  const timelineDrill = buildDrillPanel();
+  timelineCard.appendChild(timelineDrill);
+  timelineCard.appendChild(buildTimelineSvg(timelineCard, timelineDrill));
 }
 
 let timelineResizeTimer = null;
@@ -984,8 +986,7 @@ function buildDrillPanel() {
     return panel;
 }
 
-function showDrill(label, apps) {
-    const panel = document.querySelector('.drill-panel');
+function showDrill(label, apps, panel = document.querySelector('.drill-panel')) {
     if (!panel) return;
     const title = panel.querySelector('.drill-title');
     const list = panel.querySelector('.drill-list');
@@ -1012,43 +1013,94 @@ function showDrill(label, apps) {
     panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-function buildTimelineSvg() {
-  const weeks = [];
-  const now = new Date();
-  for (let w = 11; w >= 0; w--) {
-    const start = new Date(now);
-    start.setDate(now.getDate() - start.getDay() - w * 7);
-    weeks.push({ label: `${start.getMonth() + 1}/${start.getDate()}`, startMs: start.getTime(), count: 0 });
+function buildTimelineSvg(card = document.querySelector('.timeline-card'), drillPanel = card?.querySelector('.drill-panel')) {
+  const api = window.PocketResumeTimeline;
+  if (!api) {
+    const fallback = document.createElement('div');
+    fallback.className = 'timeline-empty';
+    fallback.textContent = 'Timeline unavailable.';
+    return fallback;
   }
-  weeks.forEach((w) => {
-    w.count = applications.filter((a) => a.dateSaved >= w.startMs && a.dateSaved < w.startMs + 7 * 24 * 60 * 60 * 1000).length;
+
+  const data = api.buildDailyCounts(applications, 30, Date.now());
+  const days = data.days;
+  const lastIndex = days.length - 1;
+  const chartWidth = Math.max(560, Math.floor((card?.clientWidth || 900) - 36));
+  const chartHeight = 260;
+  const padLeft = 34;
+  const padRight = 16;
+  const baseline = 216;
+  const plotHeight = 168;
+  const plotTop = baseline - plotHeight;
+  const slot = (chartWidth - padLeft - padRight) / days.length;
+  const barW = Math.max(5, Math.min(26, slot * 0.7));
+  const maxCount = Math.max(1, ...days.map((day) => day.count));
+
+  const gridValues = [];
+  const steps = maxCount <= 4 ? maxCount : 4;
+  for (let step = 1; step <= steps; step++) {
+    const value = Math.round((maxCount / steps) * step);
+    if (value > 0 && !gridValues.includes(value)) gridValues.push(value);
+  }
+
+  const aria = `${data.total} application${data.total === 1 ? '' : 's'} in the last 30 days`;
+  let svg = `<svg class="timeline-svg" width="${chartWidth}" height="${chartHeight}" viewBox="0 0 ${chartWidth} ${chartHeight}" role="group" aria-label="${escapeAttr(aria)}">`;
+
+  gridValues.forEach((value) => {
+    const y = baseline - (value / maxCount) * plotHeight;
+    svg += `<line class="timeline-grid" x1="${padLeft}" y1="${y}" x2="${chartWidth - padRight}" y2="${y}" stroke-width="1"></line>`;
+    svg += `<text class="timeline-tick" x="${padLeft - 8}" y="${y + 3.5}" text-anchor="end" font-size="10">${value}</text>`;
+  });
+  svg += `<line class="timeline-axis" x1="${padLeft}" y1="${baseline}" x2="${chartWidth - padRight}" y2="${baseline}" stroke-width="1"></line>`;
+
+  const labelIndices = new Set([lastIndex]);
+  for (let i = lastIndex; i >= 0; i -= 5) labelIndices.add(i);
+
+  days.forEach((bucket, index) => {
+    const x = padLeft + index * slot + (slot - barW) / 2;
+    const isToday = index === lastIndex;
+    const height = bucket.count ? Math.max((bucket.count / maxCount) * plotHeight, 4) : 0;
+    const y = baseline - height;
+    const label = `${bucket.date.getMonth() + 1}/${bucket.date.getDate()}`;
+    const spoken = `${bucket.count} application${bucket.count === 1 ? '' : 's'} on ${label}${isToday ? ' (today)' : ''}`;
+    svg += `<g class="timeline-day" data-day="${escapeAttr(bucket.key)}" role="button" tabindex="0" aria-label="${escapeAttr(spoken)}">`;
+    svg += `<title>${escapeHtml(spoken)}</title>`;
+    svg += `<rect class="timeline-hit" x="${padLeft + index * slot}" y="${plotTop}" width="${slot}" height="${plotHeight + 22}"></rect>`;
+    if (bucket.count) {
+      svg += `<rect class="timeline-bar${isToday ? ' is-today' : ''}" x="${x}" y="${y}" width="${barW}" height="${height}" rx="${Math.min(2, barW / 2)}"></rect>`;
+      if (slot >= 26) svg += `<text class="timeline-count" x="${x + barW / 2}" y="${y - 6}" text-anchor="middle" font-size="11">${bucket.count}</text>`;
+    } else {
+      svg += `<rect class="timeline-bar is-empty" x="${x}" y="${baseline - 2}" width="${barW}" height="2" rx="1"></rect>`;
+    }
+    if (labelIndices.has(index)) {
+      svg += `<text class="timeline-label${isToday ? ' is-today' : ''}" x="${x + barW / 2}" y="${baseline + 20}" text-anchor="middle" font-size="10.5">${isToday ? 'Today' : label}</text>`;
+    }
+    svg += `</g>`;
   });
 
-  const host = document.querySelector('.timeline-card');
-  const chartWidth = Math.max(560, Math.floor((host?.clientWidth || 900) - 36));
-  const chartHeight = 300;
-  const baseline = 248;
-  const plotHeight = 200;
-  const barW = 26;
-  const gap = (chartWidth - 40 - weeks.length * barW) / Math.max(1, weeks.length - 1);
-  const maxCount = Math.max(1, ...weeks.map((w) => w.count));
-
-  let svg = `<svg class="timeline-svg" width="${chartWidth}" height="${chartHeight}" viewBox="0 0 ${chartWidth} ${chartHeight}" role="img" aria-label="Submissions over time">`;
-  svg += `<line x1="20" y1="${baseline}" x2="${chartWidth - 20}" y2="${baseline}" stroke="#303844" stroke-width="1"></line>`;
-  weeks.forEach((w, i) => {
-    const x = 20 + i * (barW + gap);
-    const h = Math.max((w.count / maxCount) * plotHeight, w.count ? 4 : 1);
-    const y = baseline - h;
-    svg += `
-      <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="6" fill="#4a9eff" opacity="${w.count ? 0.9 : 0.2}"></rect>
-      <text x="${x + barW / 2}" y="${baseline + 18}" text-anchor="middle" fill="#8896a5" font-size="11">${w.label}</text>
-      ${w.count ? `<text x="${x + barW / 2}" y="${y - 7}" text-anchor="middle" fill="#f2f4f8" font-size="12" font-weight="600">${w.count}</text>` : ''}
-    `;
-  });
+  if (!data.total) {
+    svg += `<text class="timeline-note" x="${(padLeft + chartWidth - padRight) / 2}" y="${plotTop + plotHeight / 2}" text-anchor="middle" font-size="12">No applications in the last 30 days</text>`;
+  }
   svg += `</svg>`;
+
   const wrapper = document.createElement('div');
   wrapper.innerHTML = svg;
-  return wrapper.firstChild;
+  const node = wrapper.firstChild;
+
+  node.querySelectorAll('.timeline-day').forEach((group) => {
+    const index = days.findIndex((day) => day.key === group.dataset.day);
+    if (index < 0) return;
+    const bucket = days[index];
+    const label = `${bucket.date.getMonth() + 1}/${bucket.date.getDate()}${index === lastIndex ? ' (today)' : ''}`;
+    group.addEventListener('click', () => showDrill(label, bucket.apps, drillPanel));
+    group.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      showDrill(label, bucket.apps, drillPanel);
+    });
+  });
+
+  return node;
 }
 
 function sankyRank(id) {

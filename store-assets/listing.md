@@ -51,6 +51,12 @@ Source: github.com/Isaac-1555/pocket-resume
 Website: pocket-resume.xyz
 ```
 
+## "What's new" (11.2.0 listing update)
+
+```
+The Job Tracker's timeline is now a daily chart of the last 30 days. The old one grouped applications by week and labelled each bar with the Sunday that started it, so every application in a week showed up under one date. A bar now counts the day you actually applied (or the day you added the card), today is filled in on the right, and clicking a bar lists that day's applications.
+```
+
 ## "What's new" (11.1.0 listing update)
 
 ```

@@ -222,7 +222,7 @@ async function main() {
             animationsEnabled: false,
             jdReviewDisabled: true,
             onboardingCompleted: true,
-            lastSeenAnnouncement: '11.1.0',
+            lastSeenAnnouncement: '11.2.0',
             growthRatingPrompt: { converted: true },
             growthSharePrompt: { converted: true },
             trackerNewBadgeDismissed: true,
@@ -336,7 +336,7 @@ async function main() {
             selectedResumeId: 'r1',
             resumeType: 'professional',
             onboardingCompleted: true,
-            lastSeenAnnouncement: '11.0.1',
+            lastSeenAnnouncement: '11.2.0',
             proAccessCache: FREE_ACCESS,
         }));
         const page = await context.newPage();

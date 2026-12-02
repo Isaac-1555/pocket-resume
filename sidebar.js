@@ -2590,8 +2590,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const whatsNewGotBtn = document.getElementById('whatsNewGotBtn');
   const whatsNewPlansBtn = document.getElementById('whatsNewPlansBtn');
   const whatsNewVersionEl = document.getElementById('whatsNewVersion');
-  const ANNOUNCEMENT_VERSION = '11.1.0';
-  const ANNOUNCEMENT_SEEN_VALUE = '11.1.0';
+  const ANNOUNCEMENT_VERSION = '11.2.0';
+  const ANNOUNCEMENT_SEEN_VALUE = '11.2.0';
 
   function dismissWhatsNew() {
     chrome.storage.local.set({ lastSeenAnnouncement: ANNOUNCEMENT_SEEN_VALUE });
