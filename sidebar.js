@@ -88,6 +88,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const jdCompanySuggestion = document.getElementById('jdCompanySuggestion');
   const jdCompanySuggestionText = document.getElementById('jdCompanySuggestionText');
   const jdCompanyNewBtn = document.getElementById('jdCompanyNewBtn');
+  const jdCompanyCandidates = document.getElementById('jdCompanyCandidates');
   const jdTitleHint = document.getElementById('jdTitleHint');
   const jdTitleSuggestion = document.getElementById('jdTitleSuggestion');
   const jdTitleSuggestionText = document.getElementById('jdTitleSuggestionText');
@@ -1509,93 +1510,121 @@ document.addEventListener('DOMContentLoaded', () => {
         recruiterName: (jdReviewRecipientInput?.value || '').trim()
       });
 
-      const updateLocationCandidates = () => {        if (!jdLocationCandidates) return;
-        const current = (jdReviewLocationInput?.value || '').trim();
-        jdLocationCandidates.querySelectorAll('.jd-location-candidate').forEach((chip) => {
-          chip.classList.toggle('active', chip.dataset.value === current);
-        });
-      };
-
-      const renderLocationCandidates = () => {
-        if (!jdLocationCandidates) return;
-        jdLocationCandidates.textContent = '';
-        if (locationCandidates.length < 2) {
-          jdLocationCandidates.style.display = 'none';
-          return;
-        }
-        locationCandidates.forEach((candidate) => {
-          const chip = document.createElement('button');
-          chip.type = 'button';
-          chip.className = 'jd-location-candidate';
-          chip.dataset.value = candidate;
-          chip.textContent = candidate;
-          chip.onclick = () => {
-            if (jdReviewLocationInput) jdReviewLocationInput.value = candidate;
-            stopTimerOnEdit();
-            locationAnalyzer.markEdited();
-            updateLocationCandidates();
-          };
-          jdLocationCandidates.appendChild(chip);
-        });
-        jdLocationCandidates.style.display = 'flex';
-        updateLocationCandidates();
-      };
-
-      const titleCandidateValues = (() => {
-        const list = meta.titleMeta && Array.isArray(meta.titleMeta.candidates) ? meta.titleMeta.candidates : [];
+      const candidateEntries = (values, suggestions = [], limit = 8) => {
+        const entries = [];
         const seen = new Set();
-        const out = [];
-        if (filled.title) {
-          seen.add(filled.title.toLowerCase());
-          out.push(filled.title);
-        }
-        list.forEach((item) => {
-          const value = String((item && item.value) || item || '').trim();
-          if (!value || value.length > 120) return;
-          const key = value.toLowerCase();
+        const add = (value, extra = {}) => {
+          const text = String(value || '').replace(/\s+/g, ' ').trim();
+          if (!text) return;
+          const key = text.toLowerCase();
           if (seen.has(key)) return;
           seen.add(key);
-          out.push(value);
-        });
-        return out.slice(0, 6);
-      })();
+          entries.push({ value: text, ...extra });
+        };
+        values.forEach((value) => add(value));
+        suggestions.forEach((suggestion) => add(suggestion.value, suggestion));
+        return entries.slice(0, limit);
+      };
 
-      const updateTitleCandidates = () => {
-        if (!jdTitleCandidates) return;
-        const current = (jdReviewTitleInput?.value || '').trim().toLowerCase();
-        jdTitleCandidates.querySelectorAll('.jd-location-candidate').forEach((chip) => {
-          chip.classList.toggle('active', chip.dataset.value.toLowerCase() === current);
+      const markActiveCandidate = (container, current) => {
+        if (!container) return;
+        const active = String(current || '').trim().toLowerCase();
+        container.querySelectorAll('.jd-location-candidate').forEach((chip) => {
+          chip.classList.toggle('active', chip.dataset.value.toLowerCase() === active);
         });
       };
+
+      const renderCandidateRow = (container, entries, current, onPick) => {
+        if (!container) return;
+        container.textContent = '';
+        if (entries.length < 2) {
+          container.style.display = 'none';
+          return;
+        }
+        entries.forEach((entry) => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = entry.directory ? 'jd-location-candidate directory' : 'jd-location-candidate';
+          chip.dataset.value = entry.value;
+          if (entry.title) chip.title = entry.title;
+          chip.textContent = entry.label || entry.value;
+          chip.onclick = () => onPick(entry.value);
+          container.appendChild(chip);
+        });
+        container.style.display = 'flex';
+        markActiveCandidate(container, current);
+      };
+
+      const directorySuggestion = (metaValue, preferDisplay) => {
+        const suggestion = metaValue && metaValue.suggestion;
+        if (!suggestion) return '';
+        const value = preferDisplay
+          ? suggestion.displayName || suggestion.canonicalName
+          : suggestion.canonicalName || suggestion.displayName;
+        return String(value || '').trim();
+      };
+
+      const locationDirectoryPick = directorySuggestion(meta.locationMeta, true);
+      const companyDirectoryPick = directorySuggestion(meta.companyMeta, false);
+
+      const locationCandidateEntries = candidateEntries(
+        [filled.location, ...locationCandidates],
+        locationDirectoryPick
+          ? [{ value: locationDirectoryPick, directory: true, title: 'From the location list' }]
+          : []
+      );
+
+      const companyCandidateEntries = candidateEntries(
+        [
+          filled.company,
+          ...((meta.companyMeta && Array.isArray(meta.companyMeta.candidates)) ? meta.companyMeta.candidates : [])
+            .map((item) => String((item && item.value) || item || ''))
+        ],
+        companyDirectoryPick
+          ? [{ value: companyDirectoryPick, directory: true, title: 'From your company directory' }]
+          : []
+      );
+
+      const titleCandidateEntries = candidateEntries(
+        [
+          filled.title,
+          ...((meta.titleMeta && Array.isArray(meta.titleMeta.candidates)) ? meta.titleMeta.candidates : [])
+            .map((item) => String((item && item.value) || item || ''))
+        ],
+        [],
+        6
+      );
 
       const hideTitleNote = () => {
         if (jdTitleNote) jdTitleNote.style.display = 'none';
       };
 
-      const renderTitleCandidates = () => {
-        if (!jdTitleCandidates) return;
-        jdTitleCandidates.textContent = '';
-        if (titleCandidateValues.length < 2) {
-          jdTitleCandidates.style.display = 'none';
-          return;
-        }
-        titleCandidateValues.forEach((candidate) => {
-          const chip = document.createElement('button');
-          chip.type = 'button';
-          chip.className = 'jd-location-candidate';
-          chip.dataset.value = candidate;
-          chip.textContent = candidate;
-          chip.onclick = () => {
-            if (jdReviewTitleInput) jdReviewTitleInput.value = candidate;
-            stopTimerOnEdit();
-            hideTitleNote();
-            titleAnalyzer.markEdited();
-            updateTitleCandidates();
-          };
-          jdTitleCandidates.appendChild(chip);
+      const renderLocationCandidates = () => {
+        renderCandidateRow(jdLocationCandidates, locationCandidateEntries, jdReviewLocationInput?.value, (value) => {
+          if (jdReviewLocationInput) jdReviewLocationInput.value = value;
+          stopTimerOnEdit();
+          locationAnalyzer.markEdited();
+          markActiveCandidate(jdLocationCandidates, value);
         });
-        jdTitleCandidates.style.display = 'flex';
-        updateTitleCandidates();
+      };
+
+      const renderTitleCandidates = () => {
+        renderCandidateRow(jdTitleCandidates, titleCandidateEntries, jdReviewTitleInput?.value, (value) => {
+          if (jdReviewTitleInput) jdReviewTitleInput.value = value;
+          stopTimerOnEdit();
+          hideTitleNote();
+          titleAnalyzer.markEdited();
+          markActiveCandidate(jdTitleCandidates, value);
+        });
+      };
+
+      const renderCompanyCandidates = () => {
+        renderCandidateRow(jdCompanyCandidates, companyCandidateEntries, jdReviewCompanyInput?.value, (value) => {
+          if (jdReviewCompanyInput) jdReviewCompanyInput.value = value;
+          stopTimerOnEdit();
+          companyAnalyzer.markEdited();
+          markActiveCandidate(jdCompanyCandidates, value);
+        });
       };
 
       const companyAnalyzer = createFieldAnalyzer({
@@ -1643,7 +1672,7 @@ document.addEventListener('DOMContentLoaded', () => {
           return `${locationCandidates.length} locations on this page — using ${current}. `;
         },
         newMessage: 'Will be added to your location directory.',
-        onInput: updateLocationCandidates
+        onInput: () => markActiveCandidate(jdLocationCandidates, jdReviewLocationInput?.value)
       });
 
       const showTitleNote = () => {
@@ -1671,6 +1700,8 @@ document.addEventListener('DOMContentLoaded', () => {
         titleAnalyzer.cleanup();
         locationAnalyzer.cleanup();
         if (jdTitleCandidates) jdTitleCandidates.style.display = 'none';
+        if (jdCompanyCandidates) jdCompanyCandidates.style.display = 'none';
+        if (jdLocationCandidates) jdLocationCandidates.style.display = 'none';
         if (jdTitleNote) jdTitleNote.style.display = 'none';
         document.removeEventListener('keydown', onKeyDown, true);
         jdReviewModal.style.display = 'none';
@@ -1722,12 +1753,19 @@ document.addEventListener('DOMContentLoaded', () => {
       if (jdReviewTitleInput) {
         jdReviewTitleInput.addEventListener('input', () => {
           hideTitleNote();
-          updateTitleCandidates();
+          markActiveCandidate(jdTitleCandidates, jdReviewTitleInput.value);
+        });
+      }
+
+      if (jdReviewCompanyInput) {
+        jdReviewCompanyInput.addEventListener('input', () => {
+          markActiveCandidate(jdCompanyCandidates, jdReviewCompanyInput.value);
         });
       }
 
       renderLocationCandidates();
       renderTitleCandidates();
+      renderCompanyCandidates();
       showTitleNote();
 
       if (jdReviewApplyBtn) jdReviewApplyBtn.onclick = () => finish(true);
@@ -2590,8 +2628,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const whatsNewGotBtn = document.getElementById('whatsNewGotBtn');
   const whatsNewPlansBtn = document.getElementById('whatsNewPlansBtn');
   const whatsNewVersionEl = document.getElementById('whatsNewVersion');
-  const ANNOUNCEMENT_VERSION = '11.2.0';
-  const ANNOUNCEMENT_SEEN_VALUE = '11.2.0';
+  const ANNOUNCEMENT_VERSION = '11.3.0';
+  const ANNOUNCEMENT_SEEN_VALUE = '11.3.0';
 
   function dismissWhatsNew() {
     chrome.storage.local.set({ lastSeenAnnouncement: ANNOUNCEMENT_SEEN_VALUE });

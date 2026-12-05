@@ -1641,6 +1641,7 @@
 
     .jd-location-candidates,
     #jdTitleCandidates,
+    #jdCompanyCandidates,
     #jdLocationCandidates,
     #jdKeywordChips {
       display: flex;
@@ -1672,6 +1673,18 @@
     .jd-location-candidate.active {
       background: var(--ink);
       border-color: var(--ink);
+      color: var(--paper);
+    }
+
+    .jd-location-candidate.directory {
+      border-style: dashed;
+      border-color: var(--accent-blue);
+      color: var(--accent-blue);
+    }
+
+    .jd-location-candidate.directory.active {
+      border-color: var(--accent-blue);
+      background: var(--accent-blue);
       color: var(--paper);
     }
 
@@ -2078,6 +2091,7 @@
             <button type="button" id="jdCompanyNewBtn" class="jd-company-link-btn">Add as new</button>
           </div>
         </div>
+        <div id="jdCompanyCandidates" class="jd-location-candidates" style="display: none;"></div>
         <label class="jd-field">
           <span>Location</span>
           <input id="jdLocationInput" type="text" placeholder="Not found on the page" autocomplete="off" spellcheck="false">
@@ -2153,14 +2167,14 @@
       <div class="onboarding-icon" aria-hidden="true">
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="m5.6 5.6 2.8 2.8"/><path d="m15.6 15.6 2.8 2.8"/><path d="m18.4 5.6-2.8 2.8"/><path d="m8.4 15.6-2.8 2.8"/></svg>
       </div>
-      <h2>New in <span id="whatsNewVersion"></span> &mdash; your applications, day by day</h2>
+      <h2>New in <span id="whatsNewVersion"></span> &mdash; the right company, the right place</h2>
       <p class="error-message">
-        The Job Tracker's timeline is now a daily chart. Every bar is one day, today is the filled one on the right, and clicking a bar lists the applications you added or sent that day.
+        The job-details dialog now offers clickable suggestions for the company and the location, just like it already did for the job title.
       </p>
       <ul class="whatsnew-collected">
-        <li><strong>No more stuck date.</strong> The old chart grouped applications by week and labelled each bar with the Sunday that started it, so a whole week's applications all appeared under one date. Today lands on today now.</li>
-        <li><strong>Applies when you sent it.</strong> A bar uses the applied date when you set one, and falls back to the day the application was added when you did not.</li>
-        <li><strong>Last 30 days, at a glance.</strong> Six date labels, a count scale, and a hover count. Added applications still count, so drafts are not hidden.</li>
+        <li><strong>Company chips.</strong> Names read from the posting — JSON-LD, a labeled Company line, the page title — show up under the Company field. Click one to use it.</li>
+        <li><strong>Directory picks.</strong> When your company directory or the location list recognizes a near match, a dashed chip offers the official name. Clicking it also teaches the directory the posting's own spelling.</li>
+        <li><strong>Locations too.</strong> Page chips are still there, and a posting with one location can now offer the official city spelling as well.</li>
       </ul>
       <div class="onboarding-actions">
         <button id="whatsNewPlansBtn" class="cloud-primary-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Open Settings</span></button>

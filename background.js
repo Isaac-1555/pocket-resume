@@ -148,7 +148,7 @@ function scoreFrameSnapshot(frame, isTop) {
     return score;
 }
 
-function dedupeTitleCandidates(candidates) {
+function dedupeCandidates(candidates, limit = 24) {
     const seen = new Set();
     const out = [];
     (Array.isArray(candidates) ? candidates : []).forEach((candidate) => {
@@ -163,7 +163,7 @@ function dedupeTitleCandidates(candidates) {
         seen.add(key);
         out.push({ value: text.slice(0, 200), source });
     });
-    return out.slice(0, 24);
+    return out.slice(0, limit);
 }
 
 const frameCollectors = new Map();
@@ -216,11 +216,19 @@ async function mergeEmbeddedFrames(tabId, page) {
 
     const structured = page.structured && typeof page.structured === 'object' ? { ...page.structured } : {};
     const usableFrames = frames.filter((entry) => !CHROME_FRAME_HOST.test(entry.frame.url || ''));
-    const mergedCandidates = dedupeTitleCandidates([
+    const mergedCandidates = dedupeCandidates([
         ...(Array.isArray(structured.titleCandidates) ? structured.titleCandidates : []),
         ...usableFrames.flatMap((entry) => entry.frame.candidates || [])
     ]);
     structured.titleCandidates = mergedCandidates;
+    structured.companyCandidates = dedupeCandidates([
+        ...(Array.isArray(structured.companyCandidates) ? structured.companyCandidates : []),
+        ...usableFrames.flatMap((entry) => (
+            entry.frame.structured && Array.isArray(entry.frame.structured.companyCandidates)
+                ? entry.frame.structured.companyCandidates
+                : []
+        ))
+    ], 12);
 
     const topScore = top ? scoreFrameSnapshot(top.frame, true) : -1000;
     const adopt = !top || (
@@ -536,7 +544,10 @@ async function getGenerationAccess() {
 async function resolveJdDetails(jd, page, masterLocation) {
     const companyMeta = await resolveExtractedCompany(jd, page);
     if (companyMeta.value) jd.company = companyMeta.value;
-    jd.companyMeta = companyMeta;
+    jd.companyMeta = {
+        ...companyMeta,
+        candidates: (jd.companyCandidates || []).slice(0, 6)
+    };
 
     const titleMeta = await resolveExtractedTitle(jd);
     if (titleMeta.apply && titleMeta.value) jd.title = titleMeta.value;

@@ -209,6 +209,46 @@ function collectTitleCandidates(postings) {
     return { candidates: out, headings: [...new Set(headings)].slice(0, 8) };
 }
 
+const JOB_BOARD_SITE_NAMES = /^(?:linkedin|linkedin jobs|indeed|glassdoor|ziprecruiter|monster|careerbuilder|dice|wellfound|angel list|angel\.co|handshake|greenhouse|lever|ashby|workable|bamboohr|hibob|smartrecruiters|icims|taleo|workday|jobvite|breezy|recruitee|personio|join|applytojob|recruiterbox)$/i;
+
+function organizationName(value) {
+    if (!value) return '';
+    if (Array.isArray(value)) {
+        for (const entry of value) {
+            const name = organizationName(entry);
+            if (name) return name;
+        }
+        return '';
+    }
+    if (typeof value === 'string') return value.trim();
+    if (typeof value === 'object') {
+        return String(value.name || value.legalName || '').trim();
+    }
+    return '';
+}
+
+function collectCompanyCandidates(postings) {
+    const out = [];
+    const seen = new Set();
+    const push = (value, source) => {
+        const text = String(value || '').replace(/\s+/g, ' ').trim();
+        if (!text || text.length > 120) return;
+        const key = text.toLowerCase();
+        if (seen.has(key)) return;
+        seen.add(key);
+        out.push({ value: text, source });
+    };
+    (Array.isArray(postings) ? postings : []).forEach((posting) => {
+        [].concat((posting && posting.hiringOrganization) || []).forEach((org) => {
+            push(organizationName(org), 'jsonld');
+        });
+    });
+    const site = document.querySelector('meta[property="og:site_name"]');
+    const siteName = site ? String(site.getAttribute('content') || '').trim() : '';
+    if (siteName && !JOB_BOARD_SITE_NAMES.test(siteName)) push(siteName, 'og-site');
+    return out;
+}
+
 function extractStructuredData() {
     const postings = [];
     document.querySelectorAll('script[type="application/ld+json"]').forEach((script) => {
@@ -233,13 +273,15 @@ function extractStructuredData() {
     const ogTitle = document.querySelector('meta[property="og:title"]');
     const h1 = document.querySelector('h1');
     const titles = collectTitleCandidates(postings);
+    const companies = collectCompanyCandidates(postings);
 
     return {
         title: posting?.title || '',
         titleCandidates: titles.candidates,
         headings: titles.headings,
         postingCount: postings.length,
-        company: posting?.hiringOrganization?.name || posting?.hiringOrganization?.[0]?.name || '',
+        company: organizationName(posting?.hiringOrganization),
+        companyCandidates: companies,
         location: primaryLocation,
         locations,
         remote: posting?.jobLocationType === 'TELECOMMUTE',
@@ -292,6 +334,7 @@ function frameSnapshotData() {
         host,
         docTitle: document.title,
         candidates: structured.titleCandidates || [],
+        companyCandidates: structured.companyCandidates || [],
         hasJobPosting: (structured.postingCount || 0) > 0,
         textLength: bodyLength,
         text: !skipText && bodyLength > 200 ? extractPageText().slice(0, 60000) : '',
