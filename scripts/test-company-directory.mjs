@@ -362,6 +362,56 @@ const jd = parseJobPosting({
 });
 assert.equal(jd.company, 'Google LLC', 'the DOM value is untouched');
 assert.equal(jd.companySource, 'structured');
+assert.ok(
+    jd.companyCandidates.some((candidate) => candidate.value === 'Google LLC'),
+    'the chosen company is always among the candidates'
+);
+
+// --- Extraction: company candidates feed the review dialog ---
+const candidateJd = parseJobPosting({
+    title: 'Job Application for Senior Engineer at Acme Robotics',
+    text: 'We are hiring.\nCompany: Acme Robotics\nCompany: Acme Labs',
+    structured: {
+        company: 'Acme Robotics',
+        companyCandidates: [
+            { value: 'Acme Robotics', source: 'jsonld' },
+            { value: 'Apply now', source: 'og-site' },
+            { value: 'Senior Engineer', source: 'title' }
+        ]
+    }
+});
+const candidateNames = candidateJd.companyCandidates.map((candidate) => candidate.value);
+assert.ok(candidateNames.includes('Acme Robotics'), 'the structured company is a candidate');
+assert.ok(candidateNames.includes('Acme Labs'), 'a labeled company line is a candidate');
+assert.ok(!candidateNames.includes('Apply now'), 'page chrome never becomes a company candidate');
+assert.ok(!candidateNames.includes('Senior Engineer'), 'a job title never becomes a company candidate');
+assert.ok(candidateNames.length <= 6, 'the candidate list stays small');
+
+const titleCandidateJd = parseJobPosting({
+    title: 'Acme Labs | Senior Engineer',
+    text: 'Acme Labs builds robots. We are hiring a senior engineer.',
+    structured: {}
+});
+assert.ok(
+    titleCandidateJd.companyCandidates.some((candidate) => candidate.value === 'Acme Labs'),
+    'a page-title segment can be offered as a company suggestion'
+);
+assert.equal(titleCandidateJd.company, 'Acme Labs', 'the existing title heuristic still picks the company');
+
+const dashTitleJd = parseJobPosting({
+    title: 'Product Manager - Open Models',
+    text: '',
+    structured: {}
+});
+assert.equal(dashTitleJd.companyCandidates.length, 0, 'a real two-part dash title is not a company suggestion');
+
+const chromeCandidateJd = parseJobPosting({
+    title: 'Careers',
+    text: 'Apply now. Back to results.',
+    structured: { companyCandidates: [{ value: 'Careers', source: 'og-site' }] }
+});
+assert.equal(chromeCandidateJd.companyCandidates.length, 0, 'chrome-only pages yield no company suggestions');
+
 
 const resolvedJob = await resolveCompanyName(jd.company, { url: 'https://careers.google.com/jobs/1', source: jd.companySource });
 assert.equal(resolvedJob.value, 'Google');

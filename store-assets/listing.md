@@ -51,6 +51,12 @@ Source: github.com/Isaac-1555/pocket-resume
 Website: pocket-resume.xyz
 ```
 
+## "What's new" (11.3.0 listing update)
+
+```
+The job-details dialog now suggests company names and locations, not just job titles. Company chips come from the posting itself, and a dashed chip offers the official spelling when your own directory or the bundled location list recognizes a near match. Click a chip to fill the field; saving teaches the directory the posting's wording. The PDF header and the tracker entry use the value you picked.
+```
+
 ## "What's new" (11.2.0 listing update)
 
 ```

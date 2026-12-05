@@ -5,6 +5,7 @@
 import { parseResumeText } from './resume-parse.js';
 import { AMBIGUOUS_SKILL_KEYS } from './skill-lexicon.js';
 import { extractJobTitle, isChromeTitle, looksLikeJobTitle } from './job-title-directory.js';
+import { sanitizeCompanyName } from './company-directory.js';
 
 const STOPWORDS = new Set(`
 a about above after again against all also am an and any are as at be because been before being below
@@ -236,6 +237,59 @@ function mergePageText(bodyText, description) {
     return body ? `${body}\n${desc}` : desc;
 }
 
+function buildCompanyCandidates({ structuredData = {}, company = '', bodyText = '', pageTitle = '' } = {}) {
+    const out = [];
+    const seen = new Set();
+    const push = (value, source) => {
+        const sanitized = sanitizeCompanyName(value);
+        if (!sanitized.valid) return;
+        const name = sanitized.normalizedName;
+        const key = sanitized.comparisonKey;
+        if (!key || seen.has(key)) return;
+        seen.add(key);
+        out.push({ value: name, source });
+    };
+
+    if (structuredData.company) push(structuredData.company, 'jsonld');
+    (Array.isArray(structuredData.companyCandidates) ? structuredData.companyCandidates : []).forEach((candidate) => {
+        if (candidate && typeof candidate === 'object') push(candidate.value, candidate.source || 'page');
+        else push(candidate, 'page');
+    });
+
+    const labels = String(bodyText || '').matchAll(/^(?:company|employer|organization|organisation)\s*[:\-–—]\s*(.{2,80})$/gim);
+    let labelCount = 0;
+    for (const match of labels) {
+        if (labelCount >= 3) break;
+        labelCount += 1;
+        push(match[1], 'label');
+    }
+
+    const title = normalizeSpace(pageTitle);
+    if (title) {
+        const atSuffix = title.match(/(?:job application for|apply for|apply to)\s+.+?\s+(?:at|@)\s+(.+)$/i)
+            || title.match(/\b(?:careers?|jobs)\s+at\s+(.+)$/i);
+        const hiring = title.match(/^(.+?)\s+(?:is\s+)?hiring\s+/i);
+        if (atSuffix) push(atSuffix[1], 'title');
+        if (hiring) push(hiring[1], 'title');
+
+        const parts = title.split(/\s*[|·•]\s*/).map((part) => part.trim()).filter(Boolean);
+        if (parts.length > 1) {
+            const tail = parts[parts.length - 1];
+            const head = parts[0];
+            const chrome = (part) => looksLikeJobTitle(part)
+                || isChromeTitle(part)
+                || /^(?:careers?|jobs?)$/i.test(part);
+            const tailIsChrome = chrome(tail);
+            const headIsChrome = chrome(head);
+            if (tailIsChrome && !headIsChrome) push(head, 'title');
+            else if (headIsChrome && !tailIsChrome) push(tail, 'title');
+        }
+    }
+
+    if (company) push(company, 'page');
+    return out.slice(0, 6);
+}
+
 function parseJobPosting({ title = '', text = '', structured = null } = {}) {
     const bodyText = String(text || '');
     const pageTitle = normalizeSpace(title);
@@ -262,6 +316,8 @@ function parseJobPosting({ title = '', text = '', structured = null } = {}) {
             }
         }
     }
+
+    const companyCandidates = buildCompanyCandidates({ structuredData, company, bodyText, pageTitle });
 
     const structuredLocations = Array.isArray(structuredData.locations)
         ? structuredData.locations
@@ -327,6 +383,7 @@ function parseJobPosting({ title = '', text = '', structured = null } = {}) {
         titleCandidates: extractedTitle.candidates || [],
         company,
         companySource,
+        companyCandidates,
         location,
         locationCandidates,
         recruiterName: normalizeSpace(structuredData.recruiterName || (recruiterMatch ? recruiterMatch[1] : '')),

@@ -1,5 +1,16 @@
 # Changelog
 
+## [11.3.0] — 2026-12-04
+### Added
+- **Company suggestions in the job-details dialog.** The Company field now has the same clickable suggestion row as Job title: the names read from the posting (JSON-LD `hiringOrganization`, labeled `Company:` lines and the page-title suffix) appear as chips, and clicking one fills the field. The existing company extraction is unchanged — the chips are alternatives, not a rewrite.
+- **Directory picks for company and location.** When your company directory or the location list recognizes a near match, the dialog adds a dashed chip with the canonical name (*Google* for *Google LLC*, *Toronto, ON, Canada* for *Toronto*). Clicking it fills the field and teaches the directory the posting's own wording as an alias when you save.
+- Locations keep their page chips and gain the directory pick, so a posting with a single location can still offer the official spelling.
+
+### Changed
+- The three suggestion rows now share one renderer, so title, company and location chips behave identically: current value first, case-insensitive de-duplication, active state on the current value, and 2+ values before the row appears.
+
+Tests: `npm run test:companydir` now pins the candidate extraction (JSON-LD, labeled lines, title suffixes, rejected chrome and role words, no noise from a two-part dash title).
+
 ## [11.2.0] — 2026-12-02
 ### Fixed
 - **The tracker's "Submissions over time" chart looked stuck on a date.** The bars were weekly, and each bar was labelled with the Sunday that started its week, so every application sent from Nov 29 to Dec 5 increased a bar labelled **11/29** and the label only changed on Sundays. The chart is now daily: one bar per day, today on the right.

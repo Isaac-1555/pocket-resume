@@ -31,6 +31,12 @@ Launch copy — one-liners, store listing, posts and the claims this release can
 - **Multi-Profile** — save up to 3 master profiles, switch between them, and duplicate one into a free slot when you want a variant without touching the master
 - **Privacy First** — resumes stay in `chrome.storage.local`; generation and form filling are local, and nothing leaves the browser unless you sign in. The only network calls are the opt-in Resume health/letter providers, the optional sync, and the daily refresh of the public company/title/location lists
 
+### What's New in v11.3.0
+
+- **Company and location suggestions.** The review dialog now offers clickable chips for every field, not just the job title: names read from the posting, plus a dashed chip with the official spelling when your directory or the location list recognizes a near match.
+- **Click to use, learn on save.** Picking a chip fills the field and teaches the directory the posting's own wording.
+- **One spelling everywhere.** The PDF header and the tracker entry use the value you picked.
+
 ### What's New in v11.2.0
 
 - **The tracker timeline is daily.** The old chart grouped applications by week and labelled each bar with its Sunday, so a whole week's applications appeared under one date that never moved. It now shows the last 30 days, one bar per day, with today filled in on the right.
