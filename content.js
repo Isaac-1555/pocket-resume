@@ -210,7 +210,6 @@ function collectTitleCandidates(postings) {
 }
 
 const JOB_BOARD_SITE_NAMES = /^(?:linkedin|linkedin jobs|indeed|glassdoor|ziprecruiter|monster|careerbuilder|dice|wellfound|angel list|angel\.co|handshake|greenhouse|lever|ashby|workable|bamboohr|hibob|smartrecruiters|icims|taleo|workday|jobvite|breezy|recruitee|personio|join|applytojob|recruiterbox)$/i;
-
 function organizationName(value) {
     if (!value) return '';
     if (Array.isArray(value)) {
@@ -247,6 +246,126 @@ function collectCompanyCandidates(postings) {
     const siteName = site ? String(site.getAttribute('content') || '').trim() : '';
     if (siteName && !JOB_BOARD_SITE_NAMES.test(siteName)) push(siteName, 'og-site');
     return out;
+}
+
+const CARD_TITLE_SELECTOR = [
+    '[data-testid*="job-title" i]',
+    '[data-test*="job-title" i]',
+    '[data-testid*="jobtitle" i]',
+    '[data-test*="jobtitle" i]',
+    '[id^="jobTitle-"]',
+    'a[id^="job_"]',
+    'h2[class*="jobtitle" i]',
+    'h3[class*="jobtitle" i]',
+    'h4[class*="jobtitle" i]',
+    'h2[class*="job-title" i]',
+    'h3[class*="job-title" i]',
+    'a[class*="job-title" i]',
+    '[class*="posting-title" i]',
+    '[class*="position-title" i]',
+    'h2[class*="title" i][class*="job" i]',
+    'h3[class*="title" i][class*="job" i]',
+    '[class*="jobtitle" i]',
+    '[class*="job-title" i]'
+].join(',');
+const CARD_COMPANY_SELECTOR = [
+    '[data-testid*="company" i]',
+    '[data-test*="company" i]',
+    '[data-testid*="employer" i]',
+    '[data-test*="employer" i]',
+    '[class*="company" i]',
+    '[class*="employer" i]',
+    '[class*="organization" i]',
+    '[class*="organisation" i]'
+].join(',');
+const CARD_LOCATION_SELECTOR = [
+    '[data-testid*="location" i]',
+    '[data-test*="location" i]',
+    '[class*="location" i]'
+].join(',');
+const MAX_JOB_CARDS = 80;
+const MAX_CARD_CHARS = 1500;
+
+// The job cards on a listing page (search results, an openings list), each
+// with its place in the viewport so the suggestions can follow the screen.
+function collectJobCards() {
+    const viewportHeight = window.innerHeight || 0;
+    let nodes = [];
+    try {
+        nodes = [...document.querySelectorAll(CARD_TITLE_SELECTOR)];
+    } catch {
+        return { jobCards: [], viewportHeight };
+    }
+    const leaves = nodes.filter((node) => {
+        try {
+            if (node.querySelector(CARD_TITLE_SELECTOR)) return false;
+            return nodeText(node, 160).length >= 3;
+        } catch {
+            return false;
+        }
+    });
+    if (!leaves.length) return { jobCards: [], viewportHeight };
+
+    const counts = new Map();
+    const leafCount = (node) => {
+        if (counts.has(node)) return counts.get(node);
+        let total = 0;
+        for (const leaf of leaves) {
+            if (node === leaf || node.contains(leaf)) total += 1;
+        }
+        counts.set(node, total);
+        return total;
+    };
+
+    const innermost = (root, selector) => {
+        let found = [];
+        try {
+            found = [...root.querySelectorAll(selector)];
+        } catch {
+            return [];
+        }
+        return found.filter((node) => !found.some((other) => other !== node && node.contains(other)));
+    };
+
+    const jobCards = [];
+    const seen = new Set();
+    for (const leaf of leaves) {
+        if (jobCards.length >= MAX_JOB_CARDS) break;
+        let root = leaf;
+        for (let node = leaf.parentElement, depth = 0; node && depth < 10 && node !== document.body; node = node.parentElement, depth++) {
+            if (leafCount(node) > 1) break;
+            if (String(node.textContent || '').length > MAX_CARD_CHARS) break;
+            root = node;
+        }
+        const rect = root.getBoundingClientRect();
+        if (rect.width < 8 || rect.height < 8) continue;
+        const title = nodeText(leaf, 160);
+        const link = leaf.closest('a[href]');
+        const key = `${title.toLowerCase()}|${link ? link.getAttribute('href') : ''}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        const companies = innermost(root, CARD_COMPANY_SELECTOR).filter((node) => !node.contains(leaf));
+        const places = innermost(root, CARD_LOCATION_SELECTOR).filter((node) => !node.contains(leaf));
+        const pick = (group, other) => {
+            const separate = group.find((node) => !other.includes(node) && nodeText(node, 160) !== title);
+            if (separate) return nodeText(separate, 160);
+            const fallback = group.find((node) => nodeText(node, 160) !== title);
+            return fallback ? nodeText(fallback, 160) : '';
+        };
+
+        jobCards.push({
+            id: link ? String(link.id || link.getAttribute('data-jk') || '') : '',
+            href: link ? String(link.getAttribute('href') || '').slice(0, 300) : '',
+            title,
+            company: pick(companies, places),
+            location: pick(places, companies),
+            lines: String(root.innerText || '').split('\n').map((line) => line.trim()).filter(Boolean).slice(0, 10),
+            top: Math.round(rect.top),
+            bottom: Math.round(rect.bottom)
+        });
+    }
+    return { jobCards, viewportHeight };
 }
 
 function extractStructuredData() {
@@ -338,6 +457,7 @@ function frameSnapshotData() {
         hasJobPosting: (structured.postingCount || 0) > 0,
         textLength: bodyLength,
         text: !skipText && bodyLength > 200 ? extractPageText().slice(0, 60000) : '',
+        ...collectJobCards(),
         structured
     };
 }
@@ -478,6 +598,18 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             return false;
         }
         if (api && api.toast && isTopFrame()) api.toast(request.message || '');
+        return false;
+    }
+    if (request.type === 'COLLECT_JOB_CARDS') {
+        try {
+            const payload = collectJobCards();
+            payload.requestId = request.requestId || '';
+            chrome.runtime.sendMessage({ type: 'JOB_CARDS_RESULT', payload }, () => {
+                void chrome.runtime.lastError;
+            });
+        } catch (error) {
+            console.warn('PocketResume job card collection failed:', error);
+        }
         return false;
     }
     if (request.type === 'COLLECT_FRAME_SNAPSHOT') {

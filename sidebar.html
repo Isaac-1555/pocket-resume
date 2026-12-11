@@ -1688,6 +1688,66 @@
       color: var(--paper);
     }
 
+    .jd-typeahead {
+      display: grid;
+      gap: 1px;
+      max-height: 138px;
+      overflow-y: auto;
+      margin-top: 3px;
+      padding: 2px;
+      border: 1px solid var(--rule-strong);
+      border-radius: var(--radius-sm);
+      background: var(--paper);
+      box-shadow: 0 12px 24px -18px rgba(20, 18, 15, 0.55);
+    }
+
+    .jd-typeahead[hidden] {
+      display: none;
+    }
+
+    .jd-typeahead-option {
+      display: grid;
+      gap: 1px;
+      padding: 4px 6px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 0.74rem;
+      line-height: 1.3;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .jd-typeahead-option small {
+      font-family: var(--font-mono);
+      font-size: 0.5rem;
+      letter-spacing: 0.04em;
+      color: var(--ink-3);
+    }
+
+    .jd-typeahead-option:hover {
+      background: var(--paper-2);
+    }
+
+    .jd-typeahead-option.current {
+      color: var(--ink-3);
+    }
+
+    .jd-typeahead-option[aria-selected="true"],
+    .jd-typeahead-option[aria-selected="true"] small {
+      background: var(--ink);
+      color: var(--paper);
+    }
+
+    .jd-typeahead-empty {
+      padding: 4px 6px;
+      font-size: 0.62rem;
+      line-height: 1.4;
+      color: var(--ink-3);
+    }
+
     .jd-chip.added {
       border-color: var(--accent-green);
       background: var(--accent-green-wash);
@@ -2065,12 +2125,14 @@
       </div>
       <h2>What we read from the job posting</h2>
       <p class="error-message">Check these before the PDF is saved — anything you fix goes into the file.</p>
+      <p id="jdListingNote" class="jd-company-hint" style="display: none;"></p>
 
       <div class="jd-fields">
         <label class="jd-field">
           <span>Job title</span>
-          <input id="jdTitleInput" type="text" placeholder="Not found on the page" autocomplete="off" spellcheck="false">
+          <input id="jdTitleInput" type="text" placeholder="Not found on the page" autocomplete="off" aria-autocomplete="list" aria-controls="jdTitleTypeahead" spellcheck="false">
         </label>
+        <div id="jdTitleTypeahead" class="jd-typeahead" role="listbox" aria-label="Job titles on this page" hidden></div>
         <p id="jdTitleHint" class="jd-company-hint" style="display: none;"></p>
         <p id="jdTitleNote" class="jd-company-hint warn" style="display: none;">Read from the page heading — check it.</p>
         <div id="jdTitleSuggestion" class="jd-company-suggestion" style="display: none;">
@@ -2082,8 +2144,9 @@
         <div id="jdTitleCandidates" class="jd-location-candidates" style="display: none;"></div>
         <label class="jd-field">
           <span>Company</span>
-          <input id="jdCompanyInput" type="text" placeholder="Not found on the page" autocomplete="off" spellcheck="false">
+          <input id="jdCompanyInput" type="text" placeholder="Not found on the page" autocomplete="off" aria-autocomplete="list" aria-controls="jdCompanyTypeahead" spellcheck="false">
         </label>
+        <div id="jdCompanyTypeahead" class="jd-typeahead" role="listbox" aria-label="Companies on this page" hidden></div>
         <p id="jdCompanyHint" class="jd-company-hint" style="display: none;"></p>
         <div id="jdCompanySuggestion" class="jd-company-suggestion" style="display: none;">
           <span id="jdCompanySuggestionText"></span>
@@ -2094,8 +2157,9 @@
         <div id="jdCompanyCandidates" class="jd-location-candidates" style="display: none;"></div>
         <label class="jd-field">
           <span>Location</span>
-          <input id="jdLocationInput" type="text" placeholder="Not found on the page" autocomplete="off" spellcheck="false">
+          <input id="jdLocationInput" type="text" placeholder="Not found on the page" autocomplete="off" aria-autocomplete="list" aria-controls="jdLocationTypeahead" spellcheck="false">
         </label>
+        <div id="jdLocationTypeahead" class="jd-typeahead" role="listbox" aria-label="Locations on this page" hidden></div>
         <p id="jdLocationHint" class="jd-company-hint" style="display: none;"></p>
         <div id="jdLocationSuggestion" class="jd-company-suggestion" style="display: none;">
           <span id="jdLocationSuggestionText"></span>
@@ -2167,14 +2231,15 @@
       <div class="onboarding-icon" aria-hidden="true">
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="m5.6 5.6 2.8 2.8"/><path d="m15.6 15.6 2.8 2.8"/><path d="m18.4 5.6-2.8 2.8"/><path d="m8.4 15.6-2.8 2.8"/></svg>
       </div>
-      <h2>New in <span id="whatsNewVersion"></span> &mdash; the right company, the right place</h2>
+      <h2>New in <span id="whatsNewVersion"></span> &mdash; suggestions that follow your screen</h2>
       <p class="error-message">
-        The job-details dialog now offers clickable suggestions for the company and the location, just like it already did for the job title.
+        The job-details dialog now reads the job cards on the page, so the title, company and location it offers match the job you are looking at.
       </p>
       <ul class="whatsnew-collected">
-        <li><strong>Company chips.</strong> Names read from the posting — JSON-LD, a labeled Company line, the page title — show up under the Company field. Click one to use it.</li>
-        <li><strong>Directory picks.</strong> When your company directory or the location list recognizes a near match, a dashed chip offers the official name. Clicking it also teaches the directory the posting's own spelling.</li>
-        <li><strong>Locations too.</strong> Page chips are still there, and a posting with one location can now offer the official city spelling as well.</li>
+        <li><strong>Screen order.</strong> On a job board the suggestions come from every card on the page, the one in view first. Scroll, run again, and the list follows.</li>
+        <li><strong>Type and Tab.</strong> Start typing in any of the three fields and press Tab (or Enter) to complete. ↓ on an empty field lists what is on the page.</li>
+        <li><strong>Always fresh.</strong> Generate Resume, Generate Cover Letter and Track all re-read the page when clicked. Picking a suggestion fills only that field, so a new location never rewrites the company.</li>
+        <li><strong>Readable dialogs.</strong> The tour cards and the other dialogs are solid paper now, not see-through.</li>
       </ul>
       <div class="onboarding-actions">
         <button id="whatsNewPlansBtn" class="cloud-primary-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Open Settings</span></button>
@@ -2190,6 +2255,7 @@
   <script type="module" src="resume-html.js"></script>
   <script type="module" src="pdf-store.js"></script>
   <script type="module" src="jd-corrections.js"></script>
+  <script type="module" src="job-cards.js"></script>
   <script type="module" src="company-directory-store.js"></script>
   <script type="module" src="job-title-directory-store.js"></script>
   <script type="module" src="job-location-directory-store.js"></script>

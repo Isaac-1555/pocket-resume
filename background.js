@@ -26,6 +26,7 @@ import { APPLY_CONFIDENCE } from './company-directory.js';
 import { resolveTitleName, refreshGlobalTitleDirectory } from './job-title-directory-store.js';
 import { resolveLocationName, refreshGlobalLocationDirectory } from './job-location-directory-store.js';
 import { pickPreferredLocation, parseLocation } from './job-location-directory.js';
+import { buildJobCards, mergeFrameJobCards, applyListingCard } from './job-cards.js';
 
 async function setCoverLetterCooldown(resumeId, cooldownUntil) {
     if (!resumeId) return;
@@ -168,7 +169,7 @@ function dedupeCandidates(candidates, limit = 24) {
 
 const frameCollectors = new Map();
 
-function collectFrameSnapshots(tabId) {
+function collectFrameReplies(tabId, { type, settleMs, hardMs }) {
     return new Promise((resolve) => {
         const requestId = `frames_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
         const frames = [];
@@ -184,12 +185,12 @@ function collectFrameSnapshots(tabId) {
         };
         const bump = () => {
             if (settle) clearTimeout(settle);
-            settle = setTimeout(finish, 250);
+            settle = setTimeout(finish, settleMs);
         };
         frameCollectors.set(requestId, { tabId, frames, bump, finish });
-        hard = setTimeout(finish, 1500);
+        hard = setTimeout(finish, hardMs);
         try {
-            chrome.tabs.sendMessage(tabId, { type: 'COLLECT_FRAME_SNAPSHOT', requestId }, () => {
+            chrome.tabs.sendMessage(tabId, { type, requestId }, () => {
                 void chrome.runtime.lastError;
             });
         } catch (error) {
@@ -198,6 +199,26 @@ function collectFrameSnapshots(tabId) {
         }
         bump();
     });
+}
+
+function collectFrameSnapshots(tabId) {
+    return collectFrameReplies(tabId, { type: 'COLLECT_FRAME_SNAPSHOT', settleMs: 250, hardMs: 1500 });
+}
+
+function collectJobCards(tabId) {
+    return collectFrameReplies(tabId, { type: 'COLLECT_JOB_CARDS', settleMs: 120, hardMs: 1000 });
+}
+
+// The job cards change with every scroll, so they are read again on each run
+// even when the page text itself comes from the cache.
+async function refreshJobCards(tabId, page) {
+    try {
+        const merged = mergeFrameJobCards(await collectJobCards(tabId));
+        if (merged) page.jobCards = merged;
+    } catch (error) {
+        console.warn('[JobCards] could not read the job cards:', error);
+    }
+    return page;
 }
 
 async function mergeEmbeddedFrames(tabId, page) {
@@ -216,6 +237,9 @@ async function mergeEmbeddedFrames(tabId, page) {
 
     const structured = page.structured && typeof page.structured === 'object' ? { ...page.structured } : {};
     const usableFrames = frames.filter((entry) => !CHROME_FRAME_HOST.test(entry.frame.url || ''));
+    page.jobCards = mergeFrameJobCards(frames
+        .filter((entry) => usableFrames.includes(entry))
+        .map((entry) => ({ frameId: entry.isTop ? 0 : 1, frame: entry.frame }))) ?? undefined;
     const mergedCandidates = dedupeCandidates([
         ...(Array.isArray(structured.titleCandidates) ? structured.titleCandidates : []),
         ...usableFrames.flatMap((entry) => entry.frame.candidates || [])
@@ -274,7 +298,12 @@ async function getPageContentForTab(tabId, { skipCache = false } = {}) {
         if (!current.url || current.url !== cached.url) cacheFresh = false;
     }
     if (cacheFresh) {
-        return { jobText: cached.jobText, structured: cached.structured || {}, title: cached.title || '', url: cached.url || '' };
+        return refreshJobCards(tabId, {
+            jobText: cached.jobText,
+            structured: cached.structured || {},
+            title: cached.title || '',
+            url: cached.url || ''
+        });
     }
 
     const contentData = await new Promise((resolve) => {
@@ -542,6 +571,18 @@ async function getGenerationAccess() {
 }
 
 async function resolveJdDetails(jd, page, masterLocation) {
+    const structured = page && page.structured && typeof page.structured === 'object' ? page.structured : {};
+    const deck = buildJobCards(page && page.jobCards, {
+        postingCount: Number(structured.postingCount) || 0,
+        mainTitle: jd.title,
+        pageUrl: (page && page.url) || ''
+    });
+    jd.jobCards = deck.cards;
+    jd.listing = deck.isListing;
+    // The resume's own city must never pick a different card's location.
+    if (deck.isListing) jd = applyListingCard(jd, deck.cards);
+    const preferredLocation = deck.isListing ? '' : masterLocation;
+
     const companyMeta = await resolveExtractedCompany(jd, page);
     if (companyMeta.value) jd.company = companyMeta.value;
     jd.companyMeta = {
@@ -558,14 +599,15 @@ async function resolveJdDetails(jd, page, masterLocation) {
         candidates: (jd.titleCandidates || []).slice(0, 6)
     };
 
-    const picked = pickPreferredLocation(jd.locationCandidates, masterLocation);
+    const picked = pickPreferredLocation(jd.locationCandidates, preferredLocation);
     if (picked.value) jd.location = picked.value;
+    if (deck.isListing) jd.location = jd.listingLocation;
     const locationMeta = await resolveExtractedLocation(jd);
     if (locationMeta.apply && locationMeta.value) jd.location = locationMeta.value;
     jd.locationMeta = {
         ...locationMeta,
         candidates: picked.candidates,
-        selectedReason: picked.reason,
+        selectedReason: deck.isListing ? 'listing_card' : picked.reason,
         selected: jd.location
     };
     return jd;
@@ -580,7 +622,17 @@ function buildJobMeta(jd, resume) {
         recruiterEmail: jd.recruiterEmail || '',
         companyMeta: jd.companyMeta || null,
         titleMeta: jd.titleMeta || null,
-        locationMeta: jd.locationMeta || null
+        locationMeta: jd.locationMeta || null,
+        listing: !!jd.listing,
+        jobCards: (jd.jobCards || []).slice(0, 40).map((card) => ({
+            key: card.key,
+            url: card.url,
+            title: card.title,
+            company: card.company,
+            location: card.location,
+            rawTitle: card.rawTitle,
+            visible: card.visible
+        }))
     };
 }
 
@@ -890,7 +942,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         return false;
     }
-    if (message && message.type === 'FRAME_SNAPSHOT_RESULT') {
+    if (message && (message.type === 'FRAME_SNAPSHOT_RESULT' || message.type === 'JOB_CARDS_RESULT')) {
         const payload = message.payload;
         if (payload && payload.requestId) {
             const collector = frameCollectors.get(payload.requestId);

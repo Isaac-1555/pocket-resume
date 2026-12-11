@@ -15,6 +15,7 @@ const RUNTIME_FILES = [
   'sidebar.js',
   'pdf-store.js',
   'jd-corrections.js',
+  'job-cards.js',
   'options.html',
   'options.js',
   'tracker.html',
