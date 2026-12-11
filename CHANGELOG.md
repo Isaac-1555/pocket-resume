@@ -1,5 +1,22 @@
 # Changelog
 
+## [11.4.0] — 2026-12-11
+### Added
+- **Job-board suggestions that follow the screen.** On a listing page (an Indeed search, a company's openings list) the job-details dialog now reads every job card on the page and offers its title, company and location. The list is ordered by what is on screen: a card fully in view comes first, then the nearest one below or above. Scrolling changes the order, so the job you are looking at is the one suggested.
+- **Typeahead on all three fields.** Typing in Job title, Company or Location opens a completion list under the field; ↑/↓ moves, **Tab** (or Enter) fills it. With an empty field, pressing ↓ lists what is on the page. Filtering is prefix first, then every word, then substring.
+- **Generate, Generate Cover Letter and Track re-read the page every time.** The extracted text is still cached per tab, but the job cards are collected fresh on each click, so a run after scrolling uses the cards under the cursor, not the ones from the top of the page.
+- **The most visible card fills the dialog by default** on a listing. Each field is then picked independently: a chip or typeahead pick changes only its own field, so a location can be fixed without rewriting the company (or the title).
+- **The tracker entry uses the picked card's own link**, so two jobs from one search page no longer overwrite each other as the same application.
+
+### Changed
+- On a listing page the resume's own city no longer picks a card's location, and remembered job-details corrections are skipped (they are keyed by the search URL and would carry the previous card's fix).
+- Picking a value off the page is a choice, not a correction: only text you type teaches the company, title and location directories.
+
+### Fixed
+- **The tour cards were see-through.** The onboarding cards in Settings and the Job Tracker used a 14% background wash, so the page showed through the text. They are solid paper now, with a readable border and shadow in both themes. The same fix covers the status card, the Settings modal and the tracker's job dialog.
+
+Tests: `npm run test:jobcards` (cleaning, ranking, listing guard, typeahead order), `npm run test:jobcards-dom` (the card collector against a saved Indeed page and a generic openings list in Chromium) and `npm run test:jdreview-dom` (the dialog itself: chips, Tab completion, field independence, Escape, the picked card URL).
+
 ## [11.3.0] — 2026-12-04
 ### Added
 - **Company suggestions in the job-details dialog.** The Company field now has the same clickable suggestion row as Job title: the names read from the posting (JSON-LD `hiringOrganization`, labeled `Company:` lines and the page-title suffix) appear as chips, and clicking one fills the field. The existing company extraction is unchanged — the chips are alternatives, not a rewrite.

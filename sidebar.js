@@ -100,6 +100,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const jdLocationSuggestionText = document.getElementById('jdLocationSuggestionText');
   const jdLocationNewBtn = document.getElementById('jdLocationNewBtn');
   const jdLocationCandidates = document.getElementById('jdLocationCandidates');
+  const jdTitleTypeahead = document.getElementById('jdTitleTypeahead');
+  const jdCompanyTypeahead = document.getElementById('jdCompanyTypeahead');
+  const jdLocationTypeahead = document.getElementById('jdLocationTypeahead');
+  const jdListingNote = document.getElementById('jdListingNote');
   const directories = {
     get company() { return window.PocketResumeCompanyDirectory || null; },
     get title() { return window.PocketResumeTitleDirectory || null; },
@@ -1263,6 +1267,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function saveJdCorrections(url, extracted, values) {
+    if (extracted && extracted.listing) return;
     const key = jdUrlKey(url);
     if (!key || !values) return;
     const raw = rawJdDetails(extracted);
@@ -1358,6 +1363,10 @@ document.addEventListener('DOMContentLoaded', () => {
     } = config;
     let edited = false;
     let forceNew = false;
+    // The value an edit started from. A value picked from the page replaces
+    // it, so only what the user typed against that value is ever learned.
+    let base = String(rawValue || '').trim();
+    let picked = false;
     let timer = null;
     let token = 0;
 
@@ -1385,9 +1394,12 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!analysis) return;
       const message = analysis.message || { tone: 'muted', text: '' };
       const leading = typeof prefix === 'function' ? prefix() : '';
-      const text = !edited && analysis.status === 'new' ? '' : message.text;
+      const quiet = picked && !edited;
+      const text = quiet
+        ? (analysis.status === 'known' ? message.text : '')
+        : (!edited && analysis.status === 'new' ? '' : message.text);
       setHint(message.tone, `${leading}${text}`);
-      const canSuggest = analysis.status === 'suggest' && analysis.entry && !forceNew;
+      const canSuggest = !quiet && analysis.status === 'suggest' && analysis.entry && !forceNew;
       if (suggestion && suggestionText) {
         const target = entryName(analysis.entry);
         suggestionText.textContent = canSuggest ? `Saved as an alias of ${target} when you save.` : '';
@@ -1406,7 +1418,7 @@ document.addEventListener('DOMContentLoaded', () => {
         timer = null;
         const current = ++token;
         try {
-          const analysis = await analyze(rawValue, value);
+          const analysis = await analyze(base, value);
           if (current !== token) return;
           render(analysis);
         } catch (error) {
@@ -1417,7 +1429,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const markEdited = () => {
       edited = true;
+      picked = false;
       forceNew = false;
+      schedule();
+    };
+
+    const pick = (value) => {
+      edited = false;
+      picked = true;
+      forceNew = false;
+      if (String(value || '').trim()) base = String(value).trim();
       schedule();
     };
 
@@ -1440,16 +1461,148 @@ document.addEventListener('DOMContentLoaded', () => {
       clear,
       setHint,
       markEdited,
+      pick,
       cleanup: () => {
         if (timer) clearTimeout(timer);
         clear();
         if (input) input.removeEventListener('input', onInput);
       },
       learn: (corrected) => {
-        if (!edited || !corrected) return;
-        saveDirectoryCorrection(directory, rawValue, corrected, { forceNew });
+        const value = String(corrected || '').trim();
+        if (!edited || !value || value === base) return;
+        saveDirectoryCorrection(directory, base, value, { forceNew });
       }
     };
+  }
+
+  function dedupeSuggestionCards(cards, pick, contextOf) {
+    const map = new Map();
+    (Array.isArray(cards) ? cards : []).forEach((card) => {
+      const value = String(pick(card) || '').replace(/\s+/g, ' ').trim();
+      if (!value) return;
+      const key = value.toLowerCase();
+      const existing = map.get(key);
+      if (existing) {
+        existing.count += 1;
+        return;
+      }
+      map.set(key, { value, context: contextOf(card), count: 1, card });
+    });
+    return [...map.values()];
+  }
+
+  // One typeahead list under a field: the page's own values, filtered by what
+  // is typed and otherwise in on-screen order. Tab or Enter fills the field.
+  function createTypeahead(config) {
+    const { input, list, getEntries, onPick } = config;
+    let items = [];
+    let highlighted = -1;
+
+    const close = () => {
+      highlighted = -1;
+      items = [];
+      if (!list) return;
+      list.textContent = '';
+      list.hidden = true;
+    };
+
+    const highlight = (index) => {
+      highlighted = index;
+      if (!list) return;
+      [...list.querySelectorAll('.jd-typeahead-option')].forEach((option, position) => {
+        option.setAttribute('aria-selected', position === index ? 'true' : 'false');
+      });
+      const active = list.querySelector('.jd-typeahead-option[aria-selected="true"]');
+      if (active) active.scrollIntoView({ block: 'nearest' });
+    };
+
+    const open = (query) => {
+      if (!list || !input) return;
+      const entries = getEntries() || [];
+      const tools = window.PocketResumeJobCards;
+      const ranked = tools && typeof tools.rankSuggestions === 'function'
+        ? tools.rankSuggestions(entries, query)
+        : entries.filter((entry) => !String(query || '').trim() || entry.value.toLowerCase().includes(String(query).trim().toLowerCase()));
+      const current = String(input.value || '').trim().toLowerCase();
+      items = ranked.slice(0, 8);
+      list.textContent = '';
+      if (!items.length) {
+        if (!entries.length || !String(query || '').trim()) {
+          list.hidden = true;
+          return;
+        }
+        const empty = document.createElement('div');
+        empty.className = 'jd-typeahead-empty';
+        empty.textContent = 'No match on this page.';
+        list.appendChild(empty);
+        list.hidden = false;
+        return;
+      }
+      items.forEach((entry, index) => {
+        const option = document.createElement('div');
+        option.className = 'jd-typeahead-option';
+        option.setAttribute('role', 'option');
+        option.id = `${list.id}Option${index}`;
+        option.setAttribute('aria-selected', 'false');
+        if (entry.value.toLowerCase() === current) option.classList.add('current');
+        const label = document.createElement('span');
+        label.textContent = entry.value;
+        option.appendChild(label);
+        const context = [entry.context, entry.count > 1 ? `${entry.count} jobs` : ''].filter(Boolean).join(' · ');
+        if (context) {
+          const detail = document.createElement('small');
+          detail.textContent = context;
+          option.appendChild(detail);
+        }
+        option.addEventListener('mousedown', (event) => {
+          event.preventDefault();
+          commit(index);
+        });
+        list.appendChild(option);
+      });
+      list.hidden = false;
+    };
+
+    const commit = (index) => {
+      const entry = items[index];
+      if (!entry || !input) return;
+      input.value = entry.value;
+      close();
+      onPick(entry);
+    };
+
+    // 'prevent' when the key is fully handled, 'pass' when the field is filled
+    // and the key should still do its normal work (Tab moves on), else false.
+    const handleKey = (event) => {
+      if (!input || !list || document.activeElement !== input) return false;
+      if (event.key === 'Escape') {
+        if (list.hidden) return false;
+        close();
+        return 'prevent';
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (list.hidden) open('');
+        if (!items.length) return 'prevent';
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        highlight((highlighted + step + items.length) % items.length);
+        return 'prevent';
+      }
+      if ((event.key === 'Tab' || event.key === 'Enter') && !list.hidden && items.length) {
+        commit(highlighted >= 0 ? highlighted : 0);
+        return event.key === 'Tab' ? 'pass' : 'prevent';
+      }
+      return false;
+    };
+
+    if (input) {
+      input.addEventListener('input', () => open(input.value));
+      input.addEventListener('focus', () => {
+        if (!String(input.value || '').trim()) open('');
+      });
+      input.addEventListener('blur', () => setTimeout(close, 120));
+    }
+
+    return { open, close, handleKey };
   }
 
   function showJdReview(jobMeta, report, prefill) {
@@ -1510,20 +1663,27 @@ document.addEventListener('DOMContentLoaded', () => {
         recruiterName: (jdReviewRecipientInput?.value || '').trim()
       });
 
-      const candidateEntries = (values, suggestions = [], limit = 8) => {
-        const entries = [];
+      const pageCards = (Array.isArray(meta.jobCards) ? meta.jobCards : [])
+        .filter((card) => card && typeof card === 'object');
+      const isListing = meta.listing === true && pageCards.length > 0;
+      const metaCandidates = (metaValue) => (
+        metaValue && Array.isArray(metaValue.candidates)
+          ? metaValue.candidates.map((item) => String((item && item.value) || item || '').trim()).filter(Boolean)
+          : []
+      );
+
+      const collectSuggestions = (entries) => {
         const seen = new Set();
-        const add = (value, extra = {}) => {
-          const text = String(value || '').replace(/\s+/g, ' ').trim();
-          if (!text) return;
-          const key = text.toLowerCase();
-          if (seen.has(key)) return;
+        const out = [];
+        (Array.isArray(entries) ? entries : []).forEach((entry) => {
+          if (!entry) return;
+          const value = String(entry.value || '').replace(/\s+/g, ' ').trim();
+          const key = value.toLowerCase();
+          if (!value || seen.has(key)) return;
           seen.add(key);
-          entries.push({ value: text, ...extra });
-        };
-        values.forEach((value) => add(value));
-        suggestions.forEach((suggestion) => add(suggestion.value, suggestion));
-        return entries.slice(0, limit);
+          out.push({ ...entry, value });
+        });
+        return out;
       };
 
       const markActiveCandidate = (container, current) => {
@@ -1548,7 +1708,7 @@ document.addEventListener('DOMContentLoaded', () => {
           chip.dataset.value = entry.value;
           if (entry.title) chip.title = entry.title;
           chip.textContent = entry.label || entry.value;
-          chip.onclick = () => onPick(entry.value);
+          chip.onclick = () => onPick(entry);
           container.appendChild(chip);
         });
         container.style.display = 'flex';
@@ -1566,68 +1726,93 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const locationDirectoryPick = directorySuggestion(meta.locationMeta, true);
       const companyDirectoryPick = directorySuggestion(meta.companyMeta, false);
+      const companyDirectoryEntry = companyDirectoryPick
+        ? { value: companyDirectoryPick, directory: true, title: 'From your company directory' }
+        : null;
+      const locationDirectoryEntry = locationDirectoryPick
+        ? { value: locationDirectoryPick, directory: true, title: 'From the location list' }
+        : null;
 
-      const locationCandidateEntries = candidateEntries(
-        [filled.location, ...locationCandidates],
-        locationDirectoryPick
-          ? [{ value: locationDirectoryPick, directory: true, title: 'From the location list' }]
-          : []
-      );
-
-      const companyCandidateEntries = candidateEntries(
-        [
-          filled.company,
-          ...((meta.companyMeta && Array.isArray(meta.companyMeta.candidates)) ? meta.companyMeta.candidates : [])
-            .map((item) => String((item && item.value) || item || ''))
-        ],
-        companyDirectoryPick
-          ? [{ value: companyDirectoryPick, directory: true, title: 'From your company directory' }]
-          : []
-      );
-
-      const titleCandidateEntries = candidateEntries(
-        [
-          filled.title,
-          ...((meta.titleMeta && Array.isArray(meta.titleMeta.candidates)) ? meta.titleMeta.candidates : [])
-            .map((item) => String((item && item.value) || item || ''))
-        ],
-        [],
-        6
-      );
+      // With job cards on the page the suggestions are the cards themselves,
+      // already in on-screen order; without them they are the posting's own
+      // candidates as before.
+      const suggestions = pageCards.length
+        ? {
+          title: collectSuggestions(pageCards.filter((card) => card.title).map((card) => ({
+            value: card.title,
+            context: card.company || card.location,
+            card
+          }))),
+          company: collectSuggestions([
+            ...dedupeSuggestionCards(pageCards, (card) => card.company, (card) => card.title),
+            companyDirectoryEntry
+          ]),
+          location: collectSuggestions([
+            ...dedupeSuggestionCards(pageCards, (card) => card.location, () => ''),
+            locationDirectoryEntry
+          ])
+        }
+        : {
+          title: collectSuggestions([
+            { value: filled.title },
+            ...metaCandidates(meta.titleMeta).map((value) => ({ value }))
+          ]).slice(0, 6),
+          company: collectSuggestions([
+            { value: filled.company },
+            ...metaCandidates(meta.companyMeta).map((value) => ({ value })),
+            companyDirectoryEntry
+          ]).slice(0, 8),
+          location: collectSuggestions([
+            { value: filled.location },
+            ...locationCandidates.map((value) => ({ value })),
+            locationDirectoryEntry
+          ]).slice(0, 8)
+        };
+      const chipLimit = { title: 5, company: 5, location: 6 };
 
       const hideTitleNote = () => {
         if (jdTitleNote) jdTitleNote.style.display = 'none';
       };
 
-      const renderLocationCandidates = () => {
-        renderCandidateRow(jdLocationCandidates, locationCandidateEntries, jdReviewLocationInput?.value, (value) => {
-          if (jdReviewLocationInput) jdReviewLocationInput.value = value;
-          stopTimerOnEdit();
-          locationAnalyzer.markEdited();
-          markActiveCandidate(jdLocationCandidates, value);
+      let activeCard = pageCards[0] || null;
+      const fieldInputs = {
+        title: jdReviewTitleInput,
+        company: jdReviewCompanyInput,
+        location: jdReviewLocationInput
+      };
+      const fieldChips = {
+        title: jdTitleCandidates,
+        company: jdCompanyCandidates,
+        location: jdLocationCandidates
+      };
+      const analyzers = {};
+
+      const renderChips = () => {
+        ['title', 'company', 'location'].forEach((field) => {
+          const input = fieldInputs[field];
+          renderCandidateRow(fieldChips[field], suggestions[field].slice(0, chipLimit[field]), input?.value, (entry) => applyPick(field, entry));
         });
       };
 
-      const renderTitleCandidates = () => {
-        renderCandidateRow(jdTitleCandidates, titleCandidateEntries, jdReviewTitleInput?.value, (value) => {
-          if (jdReviewTitleInput) jdReviewTitleInput.value = value;
-          stopTimerOnEdit();
-          hideTitleNote();
-          titleAnalyzer.markEdited();
-          markActiveCandidate(jdTitleCandidates, value);
-        });
+      // A value picked from the page changes only its own field: fixing the
+      // location must never rewrite the company, and vice versa. It is a
+      // choice, not a correction, so it teaches the directories nothing.
+      const applyPick = (field, entry) => {
+        const input = fieldInputs[field];
+        if (!input) return;
+        input.value = entry.value;
+        stopTimerOnEdit();
+        if (field === 'title') hideTitleNote();
+        if (entry.directory) {
+          analyzers[field].markEdited();
+        } else {
+          analyzers[field].pick(entry.value);
+          if (entry.card) activeCard = entry.card;
+        }
+        renderChips();
       };
 
-      const renderCompanyCandidates = () => {
-        renderCandidateRow(jdCompanyCandidates, companyCandidateEntries, jdReviewCompanyInput?.value, (value) => {
-          if (jdReviewCompanyInput) jdReviewCompanyInput.value = value;
-          stopTimerOnEdit();
-          companyAnalyzer.markEdited();
-          markActiveCandidate(jdCompanyCandidates, value);
-        });
-      };
-
-      const companyAnalyzer = createFieldAnalyzer({
+      analyzers.company = createFieldAnalyzer({
         input: jdReviewCompanyInput,
         hint: jdCompanyHint,
         suggestion: jdCompanySuggestion,
@@ -1641,7 +1826,7 @@ document.addEventListener('DOMContentLoaded', () => {
         newMessage: 'Will be added to your directory as a new company.'
       });
 
-      const titleAnalyzer = createFieldAnalyzer({
+      analyzers.title = createFieldAnalyzer({
         input: jdReviewTitleInput,
         hint: jdTitleHint,
         suggestion: jdTitleSuggestion,
@@ -1655,7 +1840,7 @@ document.addEventListener('DOMContentLoaded', () => {
         newMessage: 'Will be added to your job title directory.'
       });
 
-      const locationAnalyzer = createFieldAnalyzer({
+      analyzers.location = createFieldAnalyzer({
         input: jdReviewLocationInput,
         hint: jdLocationHint,
         suggestion: jdLocationSuggestion,
@@ -1667,13 +1852,42 @@ document.addEventListener('DOMContentLoaded', () => {
           : null,
         rawValue: rawLocation,
         prefix: () => {
-          if (locationCandidates.length < 2) return '';
+          if (isListing || locationCandidates.length < 2) return '';
           const current = (jdReviewLocationInput?.value || '').trim();
           return `${locationCandidates.length} locations on this page — using ${current}. `;
         },
         newMessage: 'Will be added to your location directory.',
         onInput: () => markActiveCandidate(jdLocationCandidates, jdReviewLocationInput?.value)
       });
+
+      // On a listing the fields start from a card, so that card's values are
+      // what any later edit is measured against.
+      if (isListing) {
+        ['title', 'company', 'location'].forEach((field) => {
+          if (filled[field]) analyzers[field].pick(filled[field]);
+        });
+      }
+
+      const typeaheads = [
+        createTypeahead({
+          input: jdReviewTitleInput,
+          list: jdTitleTypeahead,
+          getEntries: () => suggestions.title,
+          onPick: (entry) => applyPick('title', entry)
+        }),
+        createTypeahead({
+          input: jdReviewCompanyInput,
+          list: jdCompanyTypeahead,
+          getEntries: () => suggestions.company,
+          onPick: (entry) => applyPick('company', entry)
+        }),
+        createTypeahead({
+          input: jdReviewLocationInput,
+          list: jdLocationTypeahead,
+          getEntries: () => suggestions.location,
+          onPick: (entry) => applyPick('location', entry)
+        })
+      ];
 
       const showTitleNote = () => {
         if (!jdTitleNote) return;
@@ -1696,13 +1910,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const cleanup = () => {
         stopTimer();
-        companyAnalyzer.cleanup();
-        titleAnalyzer.cleanup();
-        locationAnalyzer.cleanup();
-        if (jdTitleCandidates) jdTitleCandidates.style.display = 'none';
-        if (jdCompanyCandidates) jdCompanyCandidates.style.display = 'none';
-        if (jdLocationCandidates) jdLocationCandidates.style.display = 'none';
+        Object.values(analyzers).forEach((analyzer) => analyzer.cleanup());
+        typeaheads.forEach((typeahead) => typeahead.close());
+        [jdTitleCandidates, jdCompanyCandidates, jdLocationCandidates].forEach((row) => {
+          if (row) row.style.display = 'none';
+        });
         if (jdTitleNote) jdTitleNote.style.display = 'none';
+        if (jdListingNote) jdListingNote.style.display = 'none';
         document.removeEventListener('keydown', onKeyDown, true);
         jdReviewModal.style.display = 'none';
       };
@@ -1719,15 +1933,26 @@ document.addEventListener('DOMContentLoaded', () => {
         if (jdReviewSkipCheck && jdReviewSkipCheck.checked) {
           chrome.storage.local.set({ jdReviewDisabled: true });
         }
-        companyAnalyzer.learn(values.company);
-        titleAnalyzer.learn(values.title);
-        locationAnalyzer.learn(values.location);
+        analyzers.company.learn(values.company);
+        analyzers.title.learn(values.title);
+        analyzers.location.learn(values.location);
         const changed = ['title', 'company', 'location', 'recruiterName']
           .some((key) => values[key] !== extracted[key]);
-        resolve({ values, changed });
+        resolve({
+          values,
+          changed,
+          listing: isListing,
+          cardUrl: isListing && activeCard ? String(activeCard.url || '') : ''
+        });
       };
 
       const onKeyDown = (event) => {
+        for (const typeahead of typeaheads) {
+          const handled = typeahead.handleKey(event);
+          if (!handled) continue;
+          if (handled === 'prevent') event.preventDefault();
+          return;
+        }
         if (event.key === 'Escape') {
           event.preventDefault();
           finish(false);
@@ -1750,22 +1975,23 @@ document.addEventListener('DOMContentLoaded', () => {
         input.addEventListener('input', stopTimerOnEdit, { once: true });
       });
 
-      if (jdReviewTitleInput) {
-        jdReviewTitleInput.addEventListener('input', () => {
-          hideTitleNote();
-          markActiveCandidate(jdTitleCandidates, jdReviewTitleInput.value);
+      ['title', 'company', 'location'].forEach((field) => {
+        const input = fieldInputs[field];
+        if (!input) return;
+        input.addEventListener('input', () => {
+          if (field === 'title') hideTitleNote();
+          markActiveCandidate(fieldChips[field], input.value);
         });
+      });
+
+      if (jdListingNote) {
+        jdListingNote.textContent = isListing
+          ? `${pageCards.length} jobs on this page — the suggestions follow what is on screen. Type or press ↓, then Tab to fill.`
+          : '';
+        jdListingNote.style.display = isListing ? 'block' : 'none';
       }
 
-      if (jdReviewCompanyInput) {
-        jdReviewCompanyInput.addEventListener('input', () => {
-          markActiveCandidate(jdCompanyCandidates, jdReviewCompanyInput.value);
-        });
-      }
-
-      renderLocationCandidates();
-      renderTitleCandidates();
-      renderCompanyCandidates();
+      renderChips();
       showTitleNote();
 
       if (jdReviewApplyBtn) jdReviewApplyBtn.onclick = () => finish(true);
@@ -1784,9 +2010,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
       renderCountdown();
       jdReviewModal.style.display = 'flex';
-      if (filled.company) companyAnalyzer.schedule();
-      if (filled.title) titleAnalyzer.schedule();
-      if (filled.location) locationAnalyzer.schedule();
+      if (filled.company) analyzers.company.schedule();
+      if (filled.title) analyzers.title.schedule();
+      if (filled.location) analyzers.location.schedule();
       timer = setInterval(() => {
         remaining -= 1;
         renderCountdown();
@@ -1801,9 +2027,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function maybeShowJdReview(jobMeta, report, url, options = {}) {
+    // A listing page holds many jobs under one URL, so a fix remembered for
+    // that URL belongs to whichever card was on screen before, not this one.
+    const listing = !!(jobMeta && jobMeta.listing);
     const [data, corrections] = await Promise.all([
       chrome.storage.local.get('jdReviewDisabled'),
-      readJdCorrections(url, jobMeta)
+      listing ? Promise.resolve(null) : readJdCorrections(url, jobMeta)
     ]);
     const fields = correctionFields(corrections);
     const values = mergeJdCorrections(jobMeta, fields);
@@ -1820,7 +2049,14 @@ document.addEventListener('DOMContentLoaded', () => {
       if (values.title && values.title !== extracted.title) saveDirectoryCorrection(directories.title, raws.title, values.title);
       if (values.company && values.company !== extracted.company) saveDirectoryCorrection(directories.company, raws.company, values.company);
       if (values.location && values.location !== extracted.location) saveDirectoryCorrection(directories.location, raws.location, values.location);
-      return { values, changed: hasCorrections, skipped: true };
+      const firstCard = listing && Array.isArray(jobMeta.jobCards) ? jobMeta.jobCards[0] : null;
+      return {
+        values,
+        changed: hasCorrections,
+        skipped: true,
+        listing,
+        cardUrl: firstCard ? String(firstCard.url || '') : ''
+      };
     }
     return showJdReview(jobMeta, report, values);
   }
@@ -2384,7 +2620,7 @@ document.addEventListener('DOMContentLoaded', () => {
               setPdfContext(pageUrl, review, response.jobMeta);
 
               if (trackerCaptureEnabled && tab) {
-                saveApplicationToTracker(resumeData, trackerTab, selectedResumeId, selectedStyle)
+                saveApplicationToTracker(resumeData, { ...trackerTab, url: review.cardUrl || trackerTab.url }, selectedResumeId, selectedStyle)
                   .then(() => refreshTrackButton())
                   .catch((error) => console.warn('[Tracker] capture failed:', error));
               }
@@ -2433,7 +2669,7 @@ document.addEventListener('DOMContentLoaded', () => {
             setPdfContext(pageUrl, review, response.jobMeta);
 
             if (trackerCaptureEnabled && tab) {
-              saveApplicationToTracker(resumeData, trackerTab, selectedResumeId, selectedStyle)
+              saveApplicationToTracker(resumeData, { ...trackerTab, url: review.cardUrl || trackerTab.url }, selectedResumeId, selectedStyle)
                 .then(() => refreshTrackButton())
                 .catch((error) => console.warn('[Tracker] capture failed:', error));
             }
@@ -2628,8 +2864,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const whatsNewGotBtn = document.getElementById('whatsNewGotBtn');
   const whatsNewPlansBtn = document.getElementById('whatsNewPlansBtn');
   const whatsNewVersionEl = document.getElementById('whatsNewVersion');
-  const ANNOUNCEMENT_VERSION = '11.3.0';
-  const ANNOUNCEMENT_SEEN_VALUE = '11.3.0';
+  const ANNOUNCEMENT_VERSION = '11.4.0';
+  const ANNOUNCEMENT_SEEN_VALUE = '11.4.0';
 
   function dismissWhatsNew() {
     chrome.storage.local.set({ lastSeenAnnouncement: ANNOUNCEMENT_SEEN_VALUE });
@@ -2740,7 +2976,7 @@ document.addEventListener('DOMContentLoaded', () => {
         position: values.title || '',
         location: values.location || '',
         recruiterName: values.recruiterName || ''
-      }, { ...tab, url: pageUrl, title: pageTitle }, null, null, 'tracked');
+      }, { ...tab, url: review.cardUrl || pageUrl, title: pageTitle }, null, null, 'tracked');
       renderFiles();
     } catch (error) {
       console.error('[Tracker] Track failed:', error);
