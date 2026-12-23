@@ -3,7 +3,7 @@
 // Usage: npm run test:align
 
 import assert from 'node:assert/strict';
-import { parseJobPosting, alignResumeJson, parseResumeText, buildCoverLetterFromTemplate, buildKeywordModel, mergePageText } from '../resume-align.js';
+import { parseJobPosting, alignResumeJson, verifyAlignedResume, trimBullet, parseResumeText, buildCoverLetterFromTemplate, buildKeywordModel, mergePageText } from '../resume-align.js';
 import { parseResumeText as parseLocal, normalizeResumeProfile, splitContactParts, buildContactString, estimateResumePages } from '../resume-parse.js';
 import { CURATED_ALIASES } from '../skill-lexicon.js';
 import { expandLexicon } from '../skill-lexicon.js';
@@ -372,5 +372,189 @@ const fitProfile = (jobs, bullets) => ({
 assert.ok(estimateResumePages(fitProfile(2, 2)) < 1, 'a short resume fits one page');
 assert.ok(estimateResumePages(fitProfile(6, 4)) > 1, 'a long resume estimates more than one page');
 assert.equal(typeof estimateResumePages({}), 'number', 'the estimator always returns a number');
+
+{
+    const phraseJd = parseJobPosting({
+        title: 'Platform Engineer',
+        text: [
+            'Requirements:',
+            '- Build distributed systems for payments',
+            '- Operate distributed systems in production',
+            '- Work on our design systems library',
+            '- Strong React skills',
+        ].join('\n'),
+    });
+    const phraseModel = buildKeywordModel(phraseJd, lexicon);
+    assert.ok(phraseModel.terms.some((term) => term.name === 'distributed systems' && term.weight >= 1.5), 'repeated JD phrases become weighted terms');
+    assert.ok(!phraseModel.terms.some((term) => term.name === 'work on'), 'verb-led phrases are skipped');
+}
+
+{
+    const elasticProfile = {
+        name: 'Elastic Candidate',
+        position: 'Engineer',
+        skills: ['React', 'Kubernetes', 'PostgreSQL', 'GraphQL'],
+        summary: '',
+        experience: [
+            {
+                title: 'Senior Engineer',
+                company: 'Recent Co',
+                period: '2022 - Present',
+                points: [
+                    'Built React dashboards for Kubernetes and PostgreSQL teams.',
+                    'Ran GraphQL gateways serving PostgreSQL and React clients.',
+                    'Automated TypeScript builds with Kubernetes deploys.',
+                    'Mentored two engineers on code review and testing standards.',
+                ],
+            },
+            {
+                title: 'Engineer',
+                company: 'Older Co',
+                period: '2019 - 2022',
+                points: [
+                    'Maintained internal tools used by the finance team.',
+                    'Wrote documentation for the support team.',
+                    'Partnered with design on weekly release notes.',
+                    'Attended standups and grooming sessions.',
+                ],
+            },
+        ],
+        projects: [],
+        education: [],
+        certifications: [],
+    };
+    const elasticJd = parseJobPosting({
+        title: 'Senior Engineer',
+        text: [
+            'Requirements:',
+            '- React, Kubernetes, PostgreSQL and GraphQL experience',
+            '- TypeScript',
+            'Preferred:',
+            '- Mentoring',
+        ].join('\n'),
+    });
+    const elasticRun = alignResumeJson(elasticProfile, elasticJd, { lexicon, styleConfig: { layout: 'pocketresume' } });
+    const recentPoints = elasticRun.resume.experience[0].points;
+    const olderPoints = elasticRun.resume.experience[1].points;
+    assert.ok(recentPoints.length > 3, 'a relevant role can take more than the default bullet cap');
+    assert.ok(olderPoints.length >= 1 && olderPoints.length < 3, 'a low-relevance role gives up bullets to a relevant one');
+    assert.ok(recentPoints.length + olderPoints.length <= 6, 'the total bullet budget stays at the old per-role cap');
+    assert.match(recentPoints[0], /React|Kubernetes|PostgreSQL|GraphQL/, 'the most JD-relevant bullet leads');
+}
+
+{
+    const graphProfile = {
+        name: 'Coverage Candidate',
+        position: 'Engineer',
+        skills: ['React', 'GraphQL'],
+        summary: '',
+        experience: [{
+            title: 'Engineer',
+            company: 'Co',
+            period: '2020 - Present',
+            points: [
+                'Built React interfaces for customers and shipped weekly releases.',
+                'Built React components for customers and shipped weekly releases.',
+                'Built GraphQL services for customers and shipped weekly releases.',
+                'Built React tooling for customers and shipped weekly releases.',
+            ],
+        }],
+        projects: [],
+        education: [],
+        certifications: [],
+    };
+    const graphJd = parseJobPosting({ title: 'Engineer', text: 'Requirements:\n- React\n- GraphQL' });
+    const graphRun = alignResumeJson(graphProfile, graphJd, { lexicon, styleConfig: { layout: 'pocketresume' } });
+    const kept = graphRun.resume.experience[0].points;
+    assert.equal(kept.length, 3, 'the single role stays at the default budget');
+    assert.ok(kept.some((point) => /React/.test(point)), 'the primary JD term is kept');
+    assert.ok(kept.some((point) => /GraphQL/.test(point)), 'coverage picks the bullet for the second JD term');
+}
+
+{
+    const aliasProfile = {
+        name: 'Alias Candidate',
+        position: 'Engineer',
+        skills: ['Kubernetes', 'PostgreSQL'],
+        summary: '',
+        experience: [{
+            title: 'Engineer',
+            company: 'Co',
+            period: '2020 - Present',
+            points: [
+                'Ran postgres clusters on k8s for payments.',
+                'Deployed node services and wrote ts tests for the platform.',
+            ],
+        }],
+        projects: [],
+        education: [],
+        certifications: [],
+    };
+    const aliasJd = parseJobPosting({
+        title: 'Engineer',
+        text: 'Requirements:\n- Kubernetes\n- PostgreSQL\n- Node.js\n- TypeScript',
+    });
+    const aliasRun = alignResumeJson(aliasProfile, aliasJd, { lexicon, styleConfig: { layout: 'pocketresume' } });
+    const aliasPoints = aliasRun.resume.experience[0].points;
+    const joined = aliasPoints.join('\n');
+    assert.match(joined, /PostgreSQL/, 'alias postgres is aligned to the JD spelling');
+    assert.match(joined, /Kubernetes/, 'alias k8s is aligned to the JD spelling');
+    assert.ok(aliasRun.report.termsAligned.includes('PostgreSQL') && aliasRun.report.termsAligned.includes('Kubernetes'), 'aligned terms are reported');
+    assert.match(joined, /node services/, 'common-word alias node is not rewritten');
+    assert.ok(!/Node\.js/.test(joined), 'guarded alias never rewrites');
+}
+
+{
+    const traceSource = {
+        name: 'Trace Candidate',
+        skills: ['React'],
+        experience: [{ title: 'Engineer', company: 'Co', period: '2020', points: ['Built React apps.'] }],
+        projects: [],
+    };
+    const traceAligned = JSON.parse(JSON.stringify(traceSource));
+    traceAligned.experience[0].points = ['Rebuilt the entire payment platform with React.'];
+    const traceResult = verifyAlignedResume(traceSource, traceAligned, { layout: 'pocketresume' }, lexicon);
+    assert.deepEqual(traceResult.resume.experience[0].points, ['Built React apps.'], 'an invented bullet is reverted even without new numbers');
+    assert.ok(traceResult.issues.includes('experience[0]'), 'the invented bullet is reported');
+}
+
+{
+    const emphasisProfile = {
+        name: 'Emphasis Candidate',
+        position: 'Engineer',
+        skills: ['Kubernetes', 'PostgreSQL', 'React'],
+        summary: 'Engineer running Kubernetes clusters and PostgreSQL databases.',
+        experience: [{
+            title: 'Engineer',
+            company: 'Co',
+            period: '2020 - Present',
+            points: ['Deployed Kubernetes workloads and tuned PostgreSQL queries for React apps.'],
+        }],
+        projects: [],
+        education: [],
+        certifications: [],
+    };
+    const emphasisJd = parseJobPosting({
+        title: 'Engineer',
+        text: 'Requirements:\n- Kubernetes\n- PostgreSQL\n- React\n- GraphQL',
+    });
+    const emphasisRun = alignResumeJson(emphasisProfile, emphasisJd, { lexicon, styleConfig: { layout: 'pocketresume' } });
+    assert.ok(emphasisRun.resume.emphasis.includes('Kubernetes'), 'a JD skill in the bullets is marked for emphasis');
+    assert.ok(emphasisRun.resume.emphasis.includes('PostgreSQL'), 'emphasis covers summary and bullets');
+    assert.ok(!emphasisRun.resume.emphasis.includes('GraphQL'), 'a JD skill absent from the resume is never emphasized');
+    assert.equal(emphasisRun.report.emphasisCount, emphasisRun.resume.emphasis.length, 'emphasis count is reported');
+}
+
+{
+    const longMetric = 'Built, deployed, and maintain an AI-powered Chrome extension (JavaScript, OCR) across 11 stores, reducing a nightly FMC barcode lookup process from 4–6 hours to under 10 minutes (95% reduction).';
+    const kept = trimBullet(longMetric, 120);
+    assert.equal(kept.text, longMetric, 'a bullet whose metrics cannot survive a clean clause trim is left whole');
+    assert.equal(kept.trimmed, false, 'untrimmed metric bullets are not reported as trimmed');
+
+    const longPlain = 'Built internal tooling for the support team across several regional offices, maintaining weekly release notes and onboarding docs for stakeholders.';
+    const cutPlain = trimBullet(longPlain, 100);
+    assert.ok(cutPlain.trimmed, 'a long bullet trims at a clause boundary');
+    assert.ok(cutPlain.text.length < longPlain.length && longPlain.startsWith(cutPlain.text.replace(/\.$/, '')), 'trimmed text is a clean prefix, not a mid-phrase cut');
+}
 
 console.log('align tests passed');

@@ -22,6 +22,73 @@ function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]);
 }
 
+function escapeRegExp(text) {
+    return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function emphasisList(profile) {
+    const seen = new Set();
+    const terms = [];
+    for (const term of cleanList(profile && profile.emphasis)) {
+        const key = term.toLowerCase();
+        if (key.length < 2 || seen.has(key)) continue;
+        seen.add(key);
+        terms.push(term);
+    }
+    return terms.sort((a, b) => b.length - a.length || a.localeCompare(b));
+}
+
+const METRIC_PATTERN = /(?<![A-Za-z0-9])(?:p)?(?:\$\s*)?\d[\d,.]*(?:\s*[-–—]\s*\d[\d,.]*)?(?:\s*(?:%|percent(?:age)?|x|k|m|b|bn|mm|million|billion|ms|sec(?:onds?)?|min(?:s|utes?)?|hrs?|hours?|days?|weeks?|months?|years?))?(?![A-Za-z0-9])/gi;
+
+function collectSpans(text, terms, boldMetrics) {
+    const spans = [];
+    if (terms.length) {
+        const pattern = new RegExp(`(?<![A-Za-z0-9])(?:${terms.map(escapeRegExp).join('|')})(?![A-Za-z0-9])`, 'gi');
+        let match;
+        while ((match = pattern.exec(text))) {
+            if (!match[0]) {
+                pattern.lastIndex += 1;
+                continue;
+            }
+            spans.push({ start: match.index, end: match.index + match[0].length });
+        }
+    }
+    if (boldMetrics) {
+        METRIC_PATTERN.lastIndex = 0;
+        let match;
+        while ((match = METRIC_PATTERN.exec(text))) {
+            if (!match[0]) {
+                METRIC_PATTERN.lastIndex += 1;
+                continue;
+            }
+            spans.push({ start: match.index, end: match.index + match[0].length });
+        }
+    }
+    spans.sort((a, b) => (a.start - b.start) || (b.end - a.end));
+    const merged = [];
+    for (const span of spans) {
+        const last = merged[merged.length - 1];
+        if (last && span.start < last.end) last.end = Math.max(last.end, span.end);
+        else merged.push({ ...span });
+    }
+    return merged;
+}
+
+function richText(value, terms, boldMetrics = false) {
+    const text = clean(value);
+    const spans = text ? collectSpans(text, terms, boldMetrics) : [];
+    if (!text) return '';
+    if (!spans.length) return esc(text);
+    let html = '';
+    let last = 0;
+    for (const span of spans) {
+        html += esc(text.slice(last, span.start)) + `<strong>${esc(text.slice(span.start, span.end))}</strong>`;
+        last = span.end;
+    }
+    html += esc(text.slice(last));
+    return html;
+}
+
 function clean(value) {
     if (value == null) return '';
     return String(value).replace(/\s+/g, ' ').trim();
@@ -55,10 +122,10 @@ function section(label, inner) {
     );
 }
 
-function bulletList(points, className = 'pr-sheet__list') {
+function bulletList(points, className = 'pr-sheet__list', terms = [], boldMetrics = false) {
     const items = cleanList(points);
     if (!items.length) return '';
-    return `<ul class="${className}">${items.map((point) => `<li>${esc(point)}</li>`).join('')}</ul>`;
+    return `<ul class="${className}">${items.map((point) => `<li>${richText(point, terms, boldMetrics)}</li>`).join('')}</ul>`;
 }
 
 function chipList(items) {
@@ -109,7 +176,7 @@ function certificationItems(profile) {
         .filter(Boolean);
 }
 
-function experienceEntries(profile) {
+function experienceEntries(profile, terms = [], boldMetrics = false) {
     if (!Array.isArray(profile.experience)) return '';
     return profile.experience
         .map((entry) => {
@@ -124,14 +191,14 @@ function experienceEntries(profile) {
                 '<article class="pr-sheet__entry">' +
                 (title ? `<p class="pr-sheet__entry-head">${esc(title)}</p>` : '') +
                 (meta ? `<p class="pr-sheet__entry-meta">${esc(meta)}</p>` : '') +
-                bulletList(entry.points) +
+                bulletList(entry.points, 'pr-sheet__list', terms, boldMetrics) +
                 '</article>'
             );
         })
         .join('');
 }
 
-function projectEntries(profile) {
+function projectEntries(profile, terms = [], boldMetrics = false) {
     if (!Array.isArray(profile.projects)) return '';
     return profile.projects
         .map((entry) => {
@@ -140,7 +207,7 @@ function projectEntries(profile) {
             if (!title) return '';
             const meta = joinMeta([entry.platform, entry.period]);
             const points = cleanList(entry.points);
-            const body = points.length ? bulletList(points) : '';
+            const body = points.length ? bulletList(points, 'pr-sheet__list', terms, boldMetrics) : '';
             const description = !points.length ? optional(entry.description) : '';
             return (
                 '<article class="pr-sheet__entry">' +
@@ -194,13 +261,15 @@ export function buildResumeSheetHtml(profile) {
     const summary = optional(data.summary);
     const skills = skillItems(data);
     const certifications = certificationItems(data);
+    const terms = emphasisList(data);
+    const boldMetrics = Array.isArray(data.emphasis);
 
     const body =
         head +
-        section('Professional Summary', summary ? `<p class="pr-sheet__body">${esc(summary)}</p>` : '') +
+        section('Professional Summary', summary ? `<p class="pr-sheet__body">${richText(summary, terms, boldMetrics)}</p>` : '') +
         section('Skills', chipList(skills)) +
-        section('Experience', experienceEntries(data)) +
-        section('Featured Projects', projectEntries(data)) +
+        section('Experience', experienceEntries(data, terms, boldMetrics)) +
+        section('Featured Projects', projectEntries(data, terms, boldMetrics)) +
         section('Education', educationEntries(data)) +
         section('Certifications', chipList(certifications));
 

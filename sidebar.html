@@ -2231,15 +2231,15 @@
       <div class="onboarding-icon" aria-hidden="true">
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="m5.6 5.6 2.8 2.8"/><path d="m15.6 15.6 2.8 2.8"/><path d="m18.4 5.6-2.8 2.8"/><path d="m8.4 15.6-2.8 2.8"/></svg>
       </div>
-      <h2>New in <span id="whatsNewVersion"></span> &mdash; suggestions that follow your screen</h2>
+      <h2>New in <span id="whatsNewVersion"></span> &mdash; bullets that follow the job post</h2>
       <p class="error-message">
-        The job-details dialog now reads the job cards on the page, so the title, company and location it offers match the job you are looking at.
+        Tailoring now reads the posting as skill phrases and chooses your bullets across the whole resume, so the requirements the job repeats are the ones your resume shows first.
       </p>
       <ul class="whatsnew-collected">
-        <li><strong>Screen order.</strong> On a job board the suggestions come from every card on the page, the one in view first. Scroll, run again, and the list follows.</li>
-        <li><strong>Type and Tab.</strong> Start typing in any of the three fields and press Tab (or Enter) to complete. ↓ on an empty field lists what is on the page.</li>
-        <li><strong>Always fresh.</strong> Generate Resume, Generate Cover Letter and Track all re-read the page when clicked. Picking a suggestion fills only that field, so a new location never rewrites the company.</li>
-        <li><strong>Readable dialogs.</strong> The tour cards and the other dialogs are solid paper now, not see-through.</li>
+        <li><strong>Coverage over repetition.</strong> Bullets are picked together across your roles: a second requirement is not crowded out by three bullets saying the same thing. A relevant role can keep one more bullet, and a quiet one gives it up.</li>
+        <li><strong>Spelled the way the posting spells it.</strong> <em>postgres</em> becomes <em>PostgreSQL</em> and <em>k8s</em> becomes <em>Kubernetes</em>, only where the skill is already in your resume. No new claims and no new numbers &mdash; any bullet the verifier cannot trace is reverted.</li>
+        <li><strong>Job-post skills and numbers in bold.</strong> Matching skills and your metrics are bold inside your summary and bullets in every layout and in the build sheet &mdash; 42%, 4&ndash;6 hours, 10 minutes.</li>
+        <li><strong>The match line tells you what changed.</strong> Terms aligned and terms in bold appear next to the JD match percentage.</li>
       </ul>
       <div class="onboarding-actions">
         <button id="whatsNewPlansBtn" class="cloud-primary-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Open Settings</span></button>
@@ -2249,6 +2249,7 @@
   </div>
 
   <script src="libs/jspdf.umd.min.js"></script>
+  <script src="resume-emphasis.js"></script>
   <script src="cloud-sync-core.js"></script>
   <script src="resume-renderers.js"></script>
   <script src="resume-pdf.js"></script>

@@ -16,7 +16,7 @@ Tailor your resume to any job posting — free forever, no account, no upload. T
 ```
 Your resume, matched to the job — on your device.
 
-PocketResume reads the posting you're on and tailors your saved resume to it: the job title, company and location filled in from the page, the skills it asks for ranked first, your strongest bullets kept. You get a clean PDF, and a cover letter if you want one.
+PocketResume reads the posting you're on and tailors your saved resume to it: the job title, company and location filled in from the page, the skills it asks for ranked first, your strongest bullets chosen to cover the posting, and matched skills and metrics in bold. You get a clean PDF, and a cover letter if you want one.
 
 FREE FOREVER. NO ACCOUNT NEEDED.
 Not a trial, not a free tier, not a countdown. Generate resumes, write cover letters, fill application forms and track every application without signing up. There is no paywall anywhere in the extension.
@@ -34,7 +34,7 @@ WHAT YOU GET
 - Directories that learn: employer, job title and location variants are recognised locally, and your corrections stay on your device
 
 HONEST ABOUT THE LIMITS
-- It selects, reorders and trims what your resume already says. It does not invent experience, and a verifier rejects any number that isn't in your profile
+- It selects, reorders, trims and aligns tool-name spellings (postgres → PostgreSQL) within what your resume already says, and bolds JD-matched skills and metrics. It does not invent experience or sentences, and a verifier rejects any number that isn't in your profile or any bullet it can't trace back to your source resume
 - Up to 3 master resumes
 - No ATS score. It keeps the layout clean and the wording truthful — nothing more
 

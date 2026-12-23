@@ -282,7 +282,9 @@
             publications: normalizePublications(data.publications),
             researchInterests: toCommaList(data.researchInterests || data.researchAreas),
             teaching: normalizeAcademicSection(data.teaching),
-            service: normalizeAcademicSection(data.service || data.committees)
+            service: normalizeAcademicSection(data.service || data.committees),
+            emphasis: Array.isArray(data.emphasis) ? data.emphasis.map((term) => sanitizePdfText(term)).filter(Boolean) : [],
+            emphasisActive: Array.isArray(data.emphasis)
         };
     }
 
@@ -384,12 +386,14 @@
         };
     }
 
-    function createColumn(doc, cfg, geometry, x, width, startY) {
+    function createColumn(doc, cfg, geometry, x, width, startY, emphasis = [], emphasisActive = false) {
         const column = {
             doc,
             cfg,
             x,
             width,
+            emphasis: Array.isArray(emphasis) ? emphasis : [],
+            emphasisActive: !!emphasisActive,
             y: startY,
             bottom: geometry.bottom,
             overflow: false,
@@ -416,8 +420,51 @@
                 doc.setFontSize(fontSize);
                 return doc.splitTextToSize(clean, maxWidth);
             },
-            measureParagraph(text, fontSize, fontStyle, maxWidth) {
-                const lines = column.measureLines(text, fontSize, fontStyle, maxWidth);
+            richLines(text, fontSize, maxWidth, fontStyle = 'normal') {
+                const clean = sanitizePdfText(text);
+                if (!clean) return [];
+                const api = window.PocketResumeEmphasis || null;
+                if (api && (column.emphasis.length || column.emphasisActive)) {
+                    return api.layout(doc, clean, {
+                        terms: column.emphasis,
+                        fontSize,
+                        maxWidth,
+                        fontStyle,
+                        metrics: column.emphasisActive
+                    });
+                }
+                doc.setFont('helvetica', fontStyle);
+                doc.setFontSize(fontSize);
+                return doc.splitTextToSize(clean, maxWidth).map((line) => [{ text: line, bold: false }]);
+            },
+            drawRichLines(lines, xPos, yPos, fontSize, fontStyle = 'normal', color = '#000000') {
+                const api = window.PocketResumeEmphasis || null;
+                if (api) {
+                    return api.drawLines(doc, lines, xPos, yPos, {
+                        fontSize,
+                        lineHeight: cfg.lineHeight,
+                        fontStyle,
+                        color
+                    });
+                }
+                let cy = yPos;
+                for (const runs of lines) {
+                    let cx = xPos;
+                    for (const run of runs) {
+                        doc.setFont('helvetica', run.bold ? 'bold' : fontStyle);
+                        doc.setFontSize(fontSize);
+                        doc.setTextColor(color);
+                        doc.text(run.text, cx, cy);
+                        cx += doc.getTextWidth(run.text);
+                    }
+                    cy += column.lineHeight(fontSize);
+                }
+                return cy;
+            },
+            measureParagraph(text, fontSize, fontStyle, maxWidth, rich = false) {
+                const lines = rich
+                    ? column.richLines(text, fontSize, maxWidth, fontStyle)
+                    : column.measureLines(text, fontSize, fontStyle, maxWidth);
                 return lines.length ? lines.length * column.lineHeight(fontSize) : 0;
             },
             paragraph(text, options = {}) {
@@ -425,20 +472,27 @@
                 const fontStyle = options.fontStyle || options.style || 'normal';
                 const gap = options.gap || 0;
                 const maxWidth = options.maxWidth || column.width;
-                const lines = column.measureLines(text, fontSize, fontStyle, maxWidth);
+                const rich = !!options.rich;
+                const lines = rich
+                    ? column.richLines(text, fontSize, maxWidth, fontStyle)
+                    : column.measureLines(text, fontSize, fontStyle, maxWidth);
                 if (!lines.length) return true;
                 const height = lines.length * column.lineHeight(fontSize);
                 if (!column.ensure(height + gap)) return false;
-                doc.setFont('helvetica', fontStyle);
-                doc.setFontSize(fontSize);
-                doc.setTextColor(options.color || '#000000');
-                doc.text(lines, column.x, column.y);
+                if (rich) {
+                    column.drawRichLines(lines, column.x, column.y, fontSize, fontStyle, options.color || '#000000');
+                } else {
+                    doc.setFont('helvetica', fontStyle);
+                    doc.setFontSize(fontSize);
+                    doc.setTextColor(options.color || '#000000');
+                    doc.text(lines, column.x, column.y);
+                }
                 column.y += height + gap;
                 return true;
             },
             bullet(text, fontSize) {
                 const indent = 7;
-                const lines = column.measureLines(text, fontSize, 'normal', column.width - indent);
+                const lines = column.richLines(text, fontSize, column.width - indent);
                 if (!lines.length) return true;
                 const height = lines.length * column.lineHeight(fontSize);
                 if (!column.ensure(height + 1)) return false;
@@ -446,7 +500,7 @@
                 doc.setFontSize(fontSize);
                 doc.setTextColor('#000000');
                 doc.text('\u2022', column.x, column.y);
-                doc.text(lines, column.x + indent, column.y);
+                column.drawRichLines(lines, column.x + indent, column.y, fontSize, 'normal', '#000000');
                 column.y += height + 1;
                 return true;
             },
@@ -503,10 +557,10 @@
         const { cfg } = column;
         switch (op.kind) {
         case 'paragraph':
-            return column.measureParagraph(op.text, op.fontSize || column.size(op.size), op.fontStyle || 'normal', op.maxWidth || column.width) + (op.gap || 0);
+            return column.measureParagraph(op.text, op.fontSize || column.size(op.size), op.fontStyle || 'normal', op.maxWidth || column.width, !!op.rich) + (op.gap || 0);
         case 'bullet': {
             const fontSize = op.fontSize || cfg.smallSize;
-            const lines = column.measureLines(op.text, fontSize, 'normal', column.width - 7);
+            const lines = column.richLines(op.text, fontSize, column.width - 7);
             return lines.length ? lines.length * column.lineHeight(fontSize) + 1 : 0;
         }
         case 'entry': {
@@ -520,7 +574,7 @@
             let height = headerLines.length * column.lineHeight(cfg.bodySize);
             if (op.secondary) height += column.measureParagraph(op.secondary, cfg.smallSize, 'italic', column.width) + 1;
             (op.bullets || []).forEach((point) => {
-                height += column.measureParagraph(point, cfg.smallSize, 'normal', column.width - 7) + 1;
+                height += column.measureParagraph(point, cfg.smallSize, 'normal', column.width - 7, true) + 1;
             });
             return height + (cfg.blockGap - 1);
         }
@@ -529,7 +583,7 @@
             let height = column.measureParagraph(title, cfg.bodySize, 'bold', column.width) + 1;
             if (op.meta) height += column.measureParagraph(op.meta, cfg.smallSize, 'italic', column.width) + 1;
             (op.bullets || []).forEach((point) => {
-                height += column.measureParagraph(point, cfg.smallSize, 'normal', column.width - 7) + 1;
+                height += column.measureParagraph(point, cfg.smallSize, 'normal', column.width - 7, true) + 1;
             });
             if (!op.bullets || !op.bullets.length) {
                 if (op.description) height += column.measureParagraph(op.description, cfg.smallSize, 'normal', column.width) + 1;
@@ -663,7 +717,7 @@
                 id: 'summary',
                 side: 'right',
                 title: 'Summary',
-                ops: [{ kind: 'paragraph', text: data.summary, size: 'body', gap: 2 }]
+                ops: [{ kind: 'paragraph', text: data.summary, size: 'body', gap: 2, rich: true }]
             });
         }
 
@@ -782,8 +836,8 @@
         const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'letter' });
         const geometry = deedyConfig(doc, cfg);
         const startY = drawDeedyHeader(doc, data, cfg, geometry);
-        const left = createColumn(doc, cfg, geometry, geometry.leftX, geometry.leftWidth, startY);
-        const right = createColumn(doc, cfg, geometry, geometry.rightX, geometry.rightWidth, startY);
+        const left = createColumn(doc, cfg, geometry, geometry.leftX, geometry.leftWidth, startY, data.emphasis, data.emphasisActive);
+        const right = createColumn(doc, cfg, geometry, geometry.rightX, geometry.rightWidth, startY, data.emphasis, data.emphasisActive);
 
         buildDeedySections(data, state).forEach((section) => {
             const column = section.side === 'left' ? left : right;
@@ -898,6 +952,49 @@
             return measure(text, fontSize, fontStyle, maxWidth).length * fontSize * lineHeight;
         }
 
+        function richLines(text, fontSize, maxWidth, fontStyle = 'normal') {
+            const clean = sanitizePdfText(text);
+            if (!clean) return [];
+            const api = window.PocketResumeEmphasis || null;
+            if (api && (data.emphasis.length || data.emphasisActive)) {
+                return api.layout(doc, clean, {
+                    terms: data.emphasis,
+                    fontSize,
+                    maxWidth,
+                    fontStyle,
+                    metrics: data.emphasisActive
+                });
+            }
+            doc.setFont('helvetica', fontStyle);
+            doc.setFontSize(fontSize);
+            return doc.splitTextToSize(clean, maxWidth).map((line) => [{ text: line, bold: false }]);
+        }
+
+        function richHeight(text, fontSize, maxWidth, fontStyle = 'normal') {
+            return richLines(text, fontSize, maxWidth, fontStyle).length * fontSize * lineHeight;
+        }
+
+        function drawRichLine(runs, x, lineY, fontSize, fontStyle, color) {
+            let cx = x;
+            for (const run of runs) {
+                doc.setFont('helvetica', run.bold ? 'bold' : fontStyle);
+                doc.setFontSize(fontSize);
+                doc.setTextColor(color || '#000000');
+                doc.text(run.text, cx, lineY);
+                cx += doc.getTextWidth(run.text);
+            }
+        }
+
+        function writeRichLines(lines, x, fontSize, fontStyle, color) {
+            if (!lines.length) return;
+            const step = fontSize * lineHeight;
+            lines.forEach((runs) => {
+                if (y + step > bottom()) newPage();
+                drawRichLine(runs, x, y, fontSize, fontStyle, color);
+                y += step;
+            });
+        }
+
         function writeLines(lines, x, fontSize, fontStyle, color) {
             if (!lines.length) return;
             doc.setFont('helvetica', fontStyle);
@@ -914,7 +1011,14 @@
             });
         }
 
-        function addParagraph(text, fontSize = 10.5, fontStyle = 'normal', gap = 4, color = '#000000', maxWidth = contentWidth) {
+        function addParagraph(text, fontSize = 10.5, fontStyle = 'normal', gap = 4, color = '#000000', maxWidth = contentWidth, rich = false) {
+            if (rich) {
+                const richOut = richLines(text, fontSize, maxWidth, fontStyle);
+                if (!richOut.length) return;
+                writeRichLines(richOut, margin, fontSize, fontStyle, color);
+                y += gap;
+                return;
+            }
             const lines = measure(text, fontSize, fontStyle, maxWidth);
             if (!lines.length) return;
             writeLines(lines, margin, fontSize, fontStyle, color);
@@ -937,7 +1041,7 @@
         }
 
         function addBullet(text, indent = 12, fontSize = 10.2) {
-            const lines = measure(text, fontSize, 'normal', contentWidth - indent);
+            const lines = richLines(text, fontSize, contentWidth - indent);
             if (!lines.length) return;
             const height = lines.length * fontSize * lineHeight;
             ensure(height + 2);
@@ -945,7 +1049,7 @@
             doc.setFontSize(fontSize);
             doc.setTextColor('#000000');
             doc.circle(margin + 2, y - fontSize / 3, 1.1, 'F');
-            writeLines(lines, margin + indent, fontSize, 'normal', '#000000');
+            writeRichLines(lines, margin + indent, fontSize, 'normal', '#000000');
             y += 2;
         }
 
@@ -982,7 +1086,7 @@
 
         function firstBulletHeight(points) {
             if (!points || !points.length) return 0;
-            return measureHeight(points[0], 10.2, 'normal', contentWidth - 12) + 2;
+            return richHeight(points[0], 10.2, contentWidth - 12) + 2;
         }
 
         const name = sanitizePdfText(data.name || 'Generated CV');
@@ -1004,8 +1108,8 @@
         }
 
         if (data.summary) {
-            addSection('Profile', measureHeight(data.summary, 10.5, 'normal', contentWidth));
-            addParagraph(data.summary, 10.5, 'normal', 2);
+            addSection('Profile', richHeight(data.summary, 10.5, contentWidth));
+            addParagraph(data.summary, 10.5, 'normal', 2, '#000000', contentWidth, true);
         }
 
         if (data.researchInterests.length) {

@@ -489,6 +489,11 @@ hr,
     color: #26221c;
 }
 
+.pr-sheet strong {
+    font-weight: 600;
+    color: #14120f;
+}
+
 .pr-sheet__entry {
     margin-top: 6px;
 }

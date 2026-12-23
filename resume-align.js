@@ -43,6 +43,11 @@ const GENERIC_SKILL_TERMS = new Set([
     'facebook', 'linkedin', 'twitter', 'instagram', 'youtube', 'tiktok', 'pinterest', 'reddit', 'whatsapp',
 ]);
 
+const ALIAS_MIN_LENGTH = 3;
+const ALIAS_GUARD_KEYS = new Set([...AMBIGUOUS_SKILL_KEYS, 'node', 'next', 'rest', 'nest', 'go']);
+const EMPHASIS_MAX_TERMS = 12;
+const EMPHASIS_SKIP_KEYS = new Set(['go', 'r', 'c', 'd', 'q']);
+
 const ACTION_VERBS = `
 led directed managed owned built architected engineered developed designed implemented deployed automated
 refactored migrated optimized instrumented containerized debugged shipped launched established founded
@@ -421,6 +426,7 @@ function buildKeywordModel(jd, lexicon) {
     if (jd.title) addTerm(jd.title, ZONE_WEIGHT.title, 'title');
 
     let zone = 'body';
+    const phraseCounts = new Map();
     for (const line of lines) {
         const headingZone = detectZone(line);
         if (headingZone) {
@@ -437,7 +443,8 @@ function buildKeywordModel(jd, lexicon) {
         }
 
         for (const sentence of sentencesOf(line)) {
-            const tokens = words(sentence).filter((token) => token.length > 2 && !STOPWORDS.has(token));
+            const rawTokens = words(sentence);
+            const tokens = rawTokens.filter((token) => token.length > 2 && !STOPWORDS.has(token));
             if (!tokens.length) continue;
             const counts = new Map();
             for (const token of tokens) counts.set(token, (counts.get(token) || 0) + 1);
@@ -446,18 +453,65 @@ function buildKeywordModel(jd, lexicon) {
                 if (ACTION_VERBS.includes(token)) continue;
                 addTerm(token, zoneWeight * (0.35 + Math.min(count, 3) * 0.08), zone);
             }
+
+            const phraseTokens = rawTokens.map((token) => (
+                token.length > 2 && !STOPWORDS.has(token) && !ACTION_VERBS.includes(token) ? token : ''
+            ));
+            for (let size = 2; size <= 3; size++) {
+                for (let start = 0; start + size <= phraseTokens.length; start++) {
+                    const windowTokens = phraseTokens.slice(start, start + size);
+                    if (windowTokens.some((token) => !token)) continue;
+                    const key = windowTokens.join(' ');
+                    const info = phraseCounts.get(key) || { count: 0, maxWeight: 0, zone };
+                    info.count += 1;
+                    if (zoneWeight > info.maxWeight) {
+                        info.maxWeight = zoneWeight;
+                        info.zone = zone;
+                    }
+                    phraseCounts.set(key, info);
+                }
+            }
         }
     }
 
+    const phraseLeads = new Set([
+        'run', 'runs', 'build', 'builds', 'design', 'designs', 'develop', 'develops', 'manage', 'manages',
+        'lead', 'leads', 'create', 'creates', 'maintain', 'maintains', 'support', 'supports', 'write', 'writes',
+        'operate', 'operates', 'deploy', 'deploys', 'implement', 'implements', 'monitor', 'monitors',
+        'collaborate', 'collaborates', 'partner', 'partners', 'own', 'owns', 'drive', 'drives', 'test', 'tests',
+        'review', 'reviews'
+    ]);
+
+    for (const [key, info] of phraseCounts) {
+        if (info.count < 2 && info.maxWeight < 2) continue;
+        if (info.count < 2 && phraseLeads.has(key.split(' ')[0])) continue;
+        if (terms.has(key) || GENERIC_SKILL_TERMS.has(key)) continue;
+        const weight = info.maxWeight * Math.min(1, 0.5 + 0.15 * info.count);
+        addTerm(key, weight, info.zone);
+    }
+
+    const merged = new Map();
     for (const term of terms.values()) {
         const skill = matchesExactSkill(term.name, lexicon);
         if (skill) {
             term.name = skill.name;
             term.aliases = skill.aliases || [];
         }
+        const key = normalizeTerm(term.name);
+        if (!key) continue;
+        const existing = merged.get(key);
+        if (!existing) {
+            merged.set(key, term);
+            continue;
+        }
+        existing.weight = Math.max(existing.weight, term.weight);
+        existing.required = existing.required || term.required;
+        existing.preferred = existing.preferred || term.preferred;
+        existing.skill = existing.skill || term.skill;
+        if (!existing.aliases && term.aliases) existing.aliases = term.aliases;
     }
 
-    const all = [...terms.values()].sort((a, b) => b.weight - a.weight);
+    const all = [...merged.values()].sort((a, b) => b.weight - a.weight);
     return {
         terms: all,
         required: all.filter((term) => term.required),
@@ -510,14 +564,17 @@ function matchSkills(text, lexicon) {
     return [...found.values()];
 }
 
-function termPresent(term, profileIndex) {
-    const names = [term.name, ...(term.aliases || [])];
-    for (const name of names) {
-        const key = normalizeTerm(name);
-        if (AMBIGUOUS_SKILL_KEYS.has(key) && !caseEvidenced(profileIndex.text, key)) continue;
-        if (phrasePresent(profileIndex.text, name)) return true;
-    }
-    return false;
+function textIndex(text) {
+    const raw = String(text || '');
+    const normalized = normalizeTerm(raw);
+    const tokens = normalized ? normalized.split(' ').filter(Boolean) : [];
+    return {
+        raw,
+        normalized,
+        tokenSet: new Set(tokens),
+        stems: new Set(tokens.map(stem)),
+        numbers: numbersIn(raw)
+    };
 }
 
 function buildProfileIndex(profile) {
@@ -529,7 +586,90 @@ function buildProfileIndex(profile) {
     };
     walk(profile);
     const text = chunks.join('\n');
-    return { text, numbers: numbersIn(text) };
+    return { ...textIndex(text), text };
+}
+
+const COMPILED_TERM_CACHE = new WeakMap();
+
+function compileTerm(term) {
+    if (term && typeof term === 'object' && COMPILED_TERM_CACHE.has(term)) return COMPILED_TERM_CACHE.get(term);
+    const names = [];
+    const seen = new Set();
+    const values = [term && term.name, ...((term && term.aliases) || [])];
+    for (const value of values) {
+        const key = normalizeTerm(value);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        const plural = /[a-z0-9]$/.test(key) ? 's?' : '';
+        const plainWord = /^[a-z0-9]+$/.test(key);
+        names.push({
+            key,
+            ambiguous: AMBIGUOUS_SKILL_KEYS.has(key),
+            pattern: new RegExp(`(?<![a-z0-9])${escapeRegExp(key)}${plural}(?![a-z0-9])`),
+            stemmed: plainWord ? stem(key) : ''
+        });
+    }
+    const compiled = { term, names, key: normalizeTerm(term && term.name) };
+    if (term && typeof term === 'object') COMPILED_TERM_CACHE.set(term, compiled);
+    return compiled;
+}
+
+function compileModel(model) {
+    return ((model && model.terms) || []).map(compileTerm);
+}
+
+function nameMatchesIndex(index, compiledName) {
+    if (compiledName.ambiguous && !caseEvidenced(index.raw, compiledName.key)) return false;
+    if (compiledName.pattern.test(index.normalized)) return true;
+    if (compiledName.stemmed && compiledName.stemmed !== compiledName.key && index.stems.has(compiledName.stemmed)) return true;
+    return false;
+}
+
+function termMatchesIndex(compiled, index) {
+    return compiled.names.some((name) => nameMatchesIndex(index, name));
+}
+
+function termPresent(term, profileIndex) {
+    if (!profileIndex) return false;
+    const index = profileIndex.normalized !== undefined ? profileIndex : textIndex(profileIndex.text || '');
+    return termMatchesIndex(compileTerm(term), index);
+}
+
+function buildAliasMatcher(model) {
+    const byKey = new Map();
+    const aliases = [];
+    for (const term of (model && model.terms) || []) {
+        if (!term.skill) continue;
+        const canonicalKey = normalizeTerm(term.name);
+        for (const alias of term.aliases || []) {
+            const key = normalizeTerm(alias);
+            if (!key || key === canonicalKey || key.length < ALIAS_MIN_LENGTH) continue;
+            if (ALIAS_GUARD_KEYS.has(key) || byKey.has(key)) continue;
+            byKey.set(key, { canonical: term.name, canonicalKey });
+            aliases.push({ key, alias: normalizeSpace(alias) });
+        }
+    }
+    if (!aliases.length) return null;
+    aliases.sort((a, b) => b.alias.length - a.alias.length || a.key.localeCompare(b.key));
+    const pattern = new RegExp(
+        `(?<![A-Za-z0-9])(?:${aliases.map((entry) => escapeRegExp(entry.alias)).join('|')})(?![A-Za-z0-9])`,
+        'gi'
+    );
+    return { pattern, byKey };
+}
+
+function alignAliasesInText(text, matcher) {
+    const source = String(text || '');
+    if (!matcher || !source) return { text: source, aligned: [] };
+    matcher.pattern.lastIndex = 0;
+    const aligned = [];
+    const output = source.replace(matcher.pattern, (match) => {
+        const rule = matcher.byKey.get(normalizeTerm(match));
+        if (!rule) return match;
+        aligned.push(rule.canonical);
+        return rule.canonical;
+    });
+    return { text: output, aligned };
 }
 
 function applyJobFields(resume, jd) {
@@ -696,7 +836,11 @@ function trimBullet(text, limit) {
     const bullet = normalizeSpace(text);
     if (bullet.length <= limit) return { text: bullet, trimmed: false };
     const keptNumbers = numbersIn(bullet);
-    const boundaries = [', by ', ', which ', ', reducing ', ', cutting ', ', improving ', ', increasing ', '; ', ', '];
+    const boundaries = [
+        ', by ', ', which ', ', reducing ', ', cutting ', ', improving ', ', increasing ',
+        ', while ', ' while ', ', using ', ', via ', ', driving ',
+        ' to drive ', ' to cut ', ' to reduce ', '; ', ', '
+    ];
     let best = '';
     for (const boundary of boundaries) {
         let index = bullet.indexOf(boundary, Math.floor(limit * 0.55));
@@ -710,54 +854,134 @@ function trimBullet(text, limit) {
         }
     }
     if (best) return { text: /[.!?]$/.test(best) ? best : `${best}.`, trimmed: true };
-    const cut = bullet.slice(0, limit);
-    const lastSpace = cut.lastIndexOf(' ');
-    return { text: `${cut.slice(0, lastSpace > 40 ? lastSpace : limit).replace(/[,;:\s]+$/, '')}`, trimmed: true };
+    return { text: bullet, trimmed: false };
 }
 
-function scoreBullet(bullet, model, profileIndex) {
-    const text = normalizeSpace(bullet);
-    if (!text) return 0;
-    let hits = 0;
-    for (const term of model.required) {
-        if (phrasePresent(text, term.name)) hits += term.weight;
-    }
-    for (const term of model.preferred) {
-        if (phrasePresent(text, term.name)) hits += term.weight * 0.6;
-    }
-    const metric = numbersIn(text).size ? 1.6 : 0;
-    const firstWord = (text.split(' ')[0] || '').toLowerCase();
+function bulletBaseScore(text, index) {
+    const metric = index && index.numbers.size ? 1.6 : 0;
+    const firstWord = (String(text || '').trim().split(/\s+/)[0] || '').toLowerCase();
     const verb = ACTION_VERBS.includes(firstWord) ? 1 : 0;
-    const lengthScore = text.length <= 120 ? 0.5 : (text.length > 170 ? -1 : 0);
-    return hits * 1.2 + metric + verb + lengthScore;
+    const length = String(text || '').length;
+    const lengthScore = length <= 120 ? 0.5 : (length > 170 ? -1 : 0);
+    return metric + verb + lengthScore;
 }
 
-function alignEntries(entries, model, profileIndex, { limit, maxBullets }) {
-    if (!Array.isArray(entries)) return { entries, dropped: 0, trimmed: 0, reordered: 0 };
+function analyzeBullet(point, compiledModel) {
+    const index = textIndex(point);
+    const matches = [];
+    for (const compiled of compiledModel) {
+        if (termMatchesIndex(compiled, index)) matches.push(compiled.term);
+    }
+    const base = bulletBaseScore(point, index);
+    const standalone = base + matches.reduce((sum, term) => sum + term.weight, 0) * 1.2;
+    return { index, matches, base, standalone };
+}
+
+function compareStandalone(a, b) {
+    return (b.standalone - a.standalone) || (a.pointIndex - b.pointIndex);
+}
+
+function alignEntries(entries, model, profileIndex, { limit, maxBullets, compiledModel, aliasMatcher }) {
+    if (!Array.isArray(entries)) return { entries, dropped: 0, trimmed: 0, reordered: 0, alignedTerms: [] };
+    const compiled = compiledModel || compileModel(model);
+    const plans = [];
+    const planByIndex = new Map();
+    let budget = 0;
+
+    entries.forEach((entry, entryIndex) => {
+        if (!entry || typeof entry !== 'object') return;
+        const points = Array.isArray(entry.points) ? entry.points.filter((point) => typeof point === 'string' && point.trim()) : [];
+        if (!points.length) return;
+        const items = points.map((point, pointIndex) => ({
+            point,
+            pointIndex,
+            ...analyzeBullet(point, compiled),
+            chosen: false
+        }));
+        const plan = { entryIndex, entry, points, items, cap: Math.min(points.length, maxBullets + 1), chosen: [] };
+        plans.push(plan);
+        planByIndex.set(entryIndex, plan);
+        budget += Math.min(points.length, maxBullets);
+    });
+
+    const covered = new Map();
+    const markCovered = (item) => {
+        for (const term of item.matches) {
+            const key = normalizeTerm(term.name);
+            covered.set(key, (covered.get(key) || 0) + 1);
+        }
+    };
+    for (const plan of plans) {
+        const best = [...plan.items].sort(compareStandalone)[0];
+        if (!best) continue;
+        best.chosen = true;
+        plan.chosen.push(best);
+        markCovered(best);
+    }
+
+    let selected = plans.length;
+    while (selected < budget) {
+        let best = null;
+        let bestPlan = null;
+        let bestGain = -Infinity;
+        for (const plan of plans) {
+            if (plan.chosen.length >= plan.cap) continue;
+            for (const item of plan.items) {
+                if (item.chosen) continue;
+                let gain = item.base;
+                for (const term of item.matches) {
+                    const key = normalizeTerm(term.name);
+                    const factor = covered.has(key) ? 0.25 : 1;
+                    gain += term.weight * factor * 1.2;
+                }
+                const better = !best
+                    || gain > bestGain + 1e-9
+                    || (Math.abs(gain - bestGain) <= 1e-9 && item.standalone > best.standalone + 1e-9);
+                if (!better) continue;
+                best = item;
+                bestPlan = plan;
+                bestGain = gain;
+            }
+        }
+        if (!best || !bestPlan) break;
+        best.chosen = true;
+        bestPlan.chosen.push(best);
+        markCovered(best);
+        selected += 1;
+    }
+
     let dropped = 0;
     let trimmed = 0;
     let reordered = 0;
-    const output = entries.map((entry) => {
-        if (!entry || typeof entry !== 'object') return entry;
-        const points = Array.isArray(entry.points) ? entry.points.filter((point) => typeof point === 'string' && point.trim()) : [];
-        if (!points.length) return entry;
+    const alignedTerms = [];
+    const alignedSet = new Set();
 
-        const scored = points.map((point, index) => ({ point, index, score: scoreBullet(point, model, profileIndex) }));
-        const strongestFirst = [...scored].sort((a, b) => (b.score - a.score) || (a.index - b.index));
-        const kept = maxBullets && strongestFirst.length > maxBullets ? strongestFirst.slice(0, maxBullets) : strongestFirst;
-        dropped += points.length - kept.length;
-        if (kept.some((item, index) => item.index !== index)) reordered++;
-
-        const rebuilt = kept.map((item) => {
+    const output = entries.map((entry, entryIndex) => {
+        const plan = planByIndex.get(entryIndex);
+        if (!plan) return entry;
+        const ordered = [...plan.chosen].sort((a, b) => (
+            (b.standalone - a.standalone) || (a.pointIndex - b.pointIndex)
+        ));
+        if (ordered.some((item, index) => item.pointIndex !== index)) reordered += 1;
+        const rebuilt = [];
+        for (const item of ordered) {
             const fixed = fixBulletOpener(item.point);
-            const { text, trimmed: wasTrimmed } = trimBullet(fixed, limit);
-            if (wasTrimmed) trimmed++;
-            return text;
-        });
-
-        return { ...entry, points: rebuilt.filter(Boolean) };
+            if (!fixed) continue;
+            const aligned = alignAliasesInText(fixed, aliasMatcher);
+            for (const name of aligned.aligned) {
+                if (alignedSet.has(name)) continue;
+                alignedSet.add(name);
+                alignedTerms.push(name);
+            }
+            const { text, trimmed: wasTrimmed } = trimBullet(aligned.text, limit);
+            if (wasTrimmed) trimmed += 1;
+            if (text) rebuilt.push(text);
+        }
+        dropped += plan.points.length - rebuilt.length;
+        return { ...entry, points: rebuilt };
     });
-    return { entries: output, dropped, trimmed, reordered };
+
+    return { entries: output, dropped, trimmed, reordered, alignedTerms };
 }
 
 function buildSummary(resume, model, profileIndex, jd) {
@@ -768,7 +992,55 @@ function buildSummary(resume, model, profileIndex, jd) {
     return `${role} with hands-on delivery across ${matched.join(', ')}. Focused on shipping measurable outcomes and working closely with cross-functional teams.`;
 }
 
-function verifyAlignedResume(source, aligned, styleConfig, lexicon, { allowUnverifiedSkills = false } = {}) {
+function prepareSourceBullet(point, aliasMatcher) {
+    const fixed = fixBulletOpener(point);
+    return aliasMatcher ? alignAliasesInText(fixed, aliasMatcher).text : fixed;
+}
+
+function bulletTracesTo(output, sourcePoint, aliasMatcher) {
+    const base = normalizeSpace(prepareSourceBullet(sourcePoint, aliasMatcher));
+    const out = normalizeSpace(output);
+    if (!base) return !out;
+    if (out === base) return true;
+    const outCore = out.replace(/[.!?]+$/, '');
+    const baseCore = base.replace(/[.!?]+$/, '');
+    if (!outCore) return false;
+    if (outCore === baseCore) return true;
+    if (!baseCore.startsWith(outCore)) return false;
+    return outCore.length === baseCore.length || !/[A-Za-z0-9]/.test(baseCore.charAt(outCore.length));
+}
+
+function collectEmphasis(resume, model) {
+    const texts = [];
+    if (typeof resume.summary === 'string' && resume.summary.trim()) texts.push(resume.summary);
+    for (const section of ['experience', 'projects']) {
+        for (const entry of Array.isArray(resume[section]) ? resume[section] : []) {
+            if (!entry || !Array.isArray(entry.points)) continue;
+            for (const point of entry.points) {
+                if (typeof point === 'string' && point.trim()) texts.push(point);
+            }
+        }
+    }
+    if (!texts.length) return [];
+    const index = textIndex(texts.join('\n'));
+    const seen = new Set();
+    const out = [];
+    const terms = [...((model && model.terms) || [])].sort((a, b) => b.weight - a.weight);
+    for (const term of terms) {
+        if (!term.skill || term.weight < 1) continue;
+        const key = normalizeTerm(term.name);
+        if (!key || key.length < 2 || seen.has(key)) continue;
+        if (GENERIC_SKILL_TERMS.has(key) || EMPHASIS_SKIP_KEYS.has(key) || AMBIGUOUS_SKILL_KEYS.has(key)) continue;
+        const compiled = compileTerm(term);
+        if (!compiled.names.length || !nameMatchesIndex(index, compiled.names[0])) continue;
+        seen.add(key);
+        out.push(term.name);
+        if (out.length >= EMPHASIS_MAX_TERMS) break;
+    }
+    return out;
+}
+
+function verifyAlignedResume(source, aligned, styleConfig, lexicon, { allowUnverifiedSkills = false, aliasMatcher = null } = {}) {
     const allowedNumbers = numbersIn(JSON.stringify(source || {}));
     const sourceText = JSON.stringify(source || {});
     const issues = [];
@@ -790,8 +1062,16 @@ function verifyAlignedResume(source, aligned, styleConfig, lexicon, { allowUnver
         const sourceEntries = Array.isArray(source[section]) ? source[section] : [];
         aligned[section].forEach((entry, entryIndex) => {
             if (!entry || !Array.isArray(entry.points)) return;
-            const badPoint = entry.points.find((point) => !checkText(point, `${section}[${entryIndex}]`));
-            if (badPoint) entry.points = sourceEntries[entryIndex]?.points || entry.points;
+            const sourcePoints = Array.isArray(sourceEntries[entryIndex] && sourceEntries[entryIndex].points)
+                ? sourceEntries[entryIndex].points.filter((point) => typeof point === 'string')
+                : [];
+            const badPoint = entry.points.find((point) => {
+                if (!checkText(point, `${section}[${entryIndex}]`)) return true;
+                if (sourcePoints.some((sourcePoint) => bulletTracesTo(point, sourcePoint, aliasMatcher))) return false;
+                revert(`${section}[${entryIndex}]`);
+                return true;
+            });
+            if (badPoint) entry.points = sourcePoints;
         });
     }
 
@@ -828,14 +1108,16 @@ function alignResumeJson(profile, jd, options = {}) {
     const limit = styleConfig.layout === 'academic-cv' ? 170 : (styleConfig.layout === 'deedy' ? 130 : 120);
 
     const model = buildKeywordModel(jd, lexicon);
+    const compiledModel = compileModel(model);
+    const aliasMatcher = buildAliasMatcher(model);
     const profileIndex = buildProfileIndex(source);
     const fieldsApplied = applyJobFields(resume, jd);
     const skillsResult = alignSkills(resume, profileIndex, model, lexicon, { allowUnverified: !!options.allowUnverifiedSkills });
     const skillsAdded = skillsResult.added;
 
-    const experienceResult = alignEntries(resume.experience, model, profileIndex, { limit, maxBullets });
+    const experienceResult = alignEntries(resume.experience, model, profileIndex, { limit, maxBullets, compiledModel, aliasMatcher });
     resume.experience = experienceResult.entries;
-    const projectResult = alignEntries(resume.projects, model, profileIndex, { limit, maxBullets: Math.max(2, maxBullets - 1) });
+    const projectResult = alignEntries(resume.projects, model, profileIndex, { limit, maxBullets: Math.max(2, maxBullets - 1), compiledModel, aliasMatcher });
     resume.projects = projectResult.entries;
 
     if (options.generateSummary) {
@@ -843,7 +1125,11 @@ function alignResumeJson(profile, jd, options = {}) {
         if (summary) resume.summary = summary;
     }
 
-    const verified = verifyAlignedResume(source, resume, styleConfig, lexicon, { allowUnverifiedSkills: !!options.allowUnverifiedSkills });
+    const verified = verifyAlignedResume(source, resume, styleConfig, lexicon, {
+        allowUnverifiedSkills: !!options.allowUnverifiedSkills,
+        aliasMatcher
+    });
+    resume.emphasis = collectEmphasis(verified.resume, model);
 
     const matched = uniqueNames(model.required
         .filter((term) => termPresent(term, profileIndex) && (term.skill || term.weight >= 1.4))
@@ -883,6 +1169,9 @@ function alignResumeJson(profile, jd, options = {}) {
             bulletsDropped: experienceResult.dropped + projectResult.dropped,
             bulletsTrimmed: experienceResult.trimmed + projectResult.trimmed,
             bulletsReordered: experienceResult.reordered + projectResult.reordered,
+            termsAligned: uniqueNames([...experienceResult.alignedTerms, ...projectResult.alignedTerms]),
+            emphasis: resume.emphasis,
+            emphasisCount: resume.emphasis.length,
             fieldsApplied,
             jdTitle: jd.title,
             company: jd.company,

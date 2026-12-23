@@ -35,6 +35,12 @@
         const pageWidth = doc.internal.pageSize.getWidth();
         const pageHeight = doc.internal.pageSize.getHeight();
         const contentWidth = pageWidth - cfg.margin * 2;
+        const emphasisApi = window.PocketResumeEmphasis || null;
+        const emphasisActive = Array.isArray(data.emphasis);
+        const emphasisTerms = emphasisActive && emphasisApi
+          ? data.emphasis.map(sanitize).filter(Boolean)
+          : [];
+        const useEmphasis = !!emphasisApi && emphasisActive;
         let y = cfg.startY;
 
         // --- Helpers ---
@@ -50,16 +56,23 @@
           const maxWidth = options.maxWidth || contentWidth;
           const bottomSpacing = options.bottomSpacing || 0;
 
-          doc.setFontSize(fontSize);
-          doc.setFont('helvetica', fontStyle);
-          doc.setTextColor(color);
-
           const clean = sanitize(text);
-          const lines = doc.splitTextToSize(clean, maxWidth);
+          if (!clean) return;
+          const useRich = options.emphasis && useEmphasis;
+          const lines = useRich
+            ? emphasisApi.layout(doc, clean, { terms: emphasisTerms, fontSize, maxWidth, fontStyle, metrics: true })
+            : (() => {
+                doc.setFontSize(fontSize);
+                doc.setFont('helvetica', fontStyle);
+                doc.setTextColor(color);
+                return doc.splitTextToSize(clean, maxWidth);
+              })();
           const height = lines.length * fontSize * cfg.lineHeight;
           checkPageBreak(height);
 
-          if (align === 'center') doc.text(lines, pageWidth / 2, y, { align: 'center' });
+          if (useRich) {
+            emphasisApi.drawLines(doc, lines, cfg.margin, y, { fontSize, lineHeight: cfg.lineHeight, fontStyle, color });
+          } else if (align === 'center') doc.text(lines, pageWidth / 2, y, { align: 'center' });
           else if (align === 'right') doc.text(lines, pageWidth - cfg.margin, y, { align: 'right' });
           else doc.text(lines, cfg.margin, y);
 
@@ -84,19 +97,35 @@
         }
 
         function addBullet(text) {
-          doc.setFontSize(cfg.bodySize);
-          doc.setFont('helvetica', 'normal');
-          doc.setTextColor('#000000');
-
           const clean = sanitize(text);
+          if (!clean) return;
           const maxWidth = contentWidth - cfg.bulletIndent;
-          const lines = doc.splitTextToSize(clean, maxWidth);
+          let lines;
+          if (useEmphasis) {
+            lines = emphasisApi.layout(doc, clean, { terms: emphasisTerms, fontSize: cfg.bodySize, maxWidth, metrics: true });
+          } else {
+            doc.setFontSize(cfg.bodySize);
+            doc.setFont('helvetica', 'normal');
+            lines = doc.splitTextToSize(clean, maxWidth);
+          }
           const height = lines.length * cfg.bodySize * cfg.lineHeight;
           checkPageBreak(height);
 
           doc.setFillColor(0, 0, 0);
           doc.circle(cfg.margin + 3, y - cfg.bodySize / 3, 1.5, 'F');
-          doc.text(lines, cfg.margin + cfg.bulletIndent, y);
+          if (useEmphasis) {
+            emphasisApi.drawLines(doc, lines, cfg.margin + cfg.bulletIndent, y, {
+              fontSize: cfg.bodySize,
+              lineHeight: cfg.lineHeight,
+              fontStyle: 'normal',
+              color: '#000000'
+            });
+          } else {
+            doc.setFontSize(cfg.bodySize);
+            doc.setFont('helvetica', 'normal');
+            doc.setTextColor('#000000');
+            doc.text(lines, cfg.margin + cfg.bulletIndent, y);
+          }
           y += height + cfg.bulletBottom;
         }
 
@@ -206,7 +235,7 @@
         // 4. Summary
         if (data.summary) {
           addSectionHeader('Professional Summary');
-          addText(data.summary, cfg.bodySize, 'normal', { bottomSpacing: 4 });
+          addText(data.summary, cfg.bodySize, 'normal', { bottomSpacing: 4, emphasis: true });
         }
 
         // 5. Skills

@@ -22,6 +22,7 @@ const RUNTIME_FILES = [
   'tracker.js',
   'tracker-timeline.js',
   'resume-renderers.js',
+  'resume-emphasis.js',
   'resume-pdf.js',
   'resume-html.js',
   'swarm.html',
