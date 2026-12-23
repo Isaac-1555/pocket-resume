@@ -1,5 +1,19 @@
 # Changelog
 
+## [11.5.0] — 2026-12-23
+### Added
+- **Bullets chosen by JD coverage.** The aligner now reads repeated skill phrases from the posting ("distributed systems", "design systems") as weighted terms and scores bullets with the lexicon's aliases, stems and homonym case gate. Bullet selection is global instead of per-role: one budget across all roles, with a greedy marginal-gain pick, so a second requirement is not crowded out by three bullets that all hit the same keyword. A relevant role can keep one extra bullet (`maxBullets + 1`); a low-relevance role drops to one, and the total stays at the old per-role cap.
+- **Alias alignment inside bullets.** Where a bullet names a lexicon alias and the posting uses the canonical skill, the token is rewritten to the posting's spelling (`postgres` → `PostgreSQL`, `k8s` → `Kubernetes`). Only for skills already evidenced in the master resume, never for guarded common-word aliases (`node`, `next`, `slack`, `excel`, …) or short forms. Reported as `termsAligned` and shown in the panel match line.
+- **JD skill terms and metrics in bold.** The aligned resume carries `emphasis` (top weighted skill terms that actually appear in the summary or bullets). `resume-emphasis.js` lays out mixed bold/regular runs inside the Professional, Double Sided and Academic CV PDFs, and the swarm paper sheet wraps the same words in `<strong>`. Metric numbers (`42%`, `4–6 hours`, `10 minutes`, `11`) are bolded too whenever the sheet comes from a tailored run.
+- **Traceable-bullet verifier.** Every output bullet must now trace to a source bullet (after opener fix, alias alignment and clip) — an invented sentence without new numbers is reverted too, not just one with a new metric.
+
+### Changed
+- **Trimming never cuts mid-phrase.** `trimBullet` now only trims at a clause boundary whose prefix keeps every number; if no such clause exists the bullet is left whole, instead of falling back to a raw character-limit slice (which turned "…reducing a nightly FMC barcode lookup process from 4–6 hours to under 10 minutes" into "…reducing a nightly FMC"). It also breaks at `, while`, `, using`, `, via`, `, driving` and `to drive / cut / reduce` clauses.
+- The panel match line adds `N terms aligned` and `N terms in bold`.
+- Duplicate keyword terms that canonicalize to the same skill (e.g. `nodejs` → `Node.js`) are merged before scoring and reporting.
+
+Tests: `npm run test:align` covers phrase terms, elastic bullet allocation, coverage selection, alias alignment + guards, verifier trace revert, safe metric trim and emphasis terms. `npm run test:render` checks skill-term and metric emphasis renders as bold runs inside every layout without spilling past the margin, and `npm run test:resumehtml` checks the sheet's `<strong>` marking (skills + metrics only on tailored sheets) and escaping.
+
 ## [11.4.0] — 2026-12-11
 ### Added
 - **Job-board suggestions that follow the screen.** On a listing page (an Indeed search, a company's openings list) the job-details dialog now reads every job card on the page and offers its title, company and location. The list is ordered by what is on screen: a card fully in view comes first, then the nearest one below or above. Scrolling changes the order, so the job you are looking at is the one suggested.

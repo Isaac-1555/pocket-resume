@@ -644,6 +644,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const confidence = report.parseQuality === 'low' ? ' · low confidence' : '';
     const keywords = report.jdSkillCount ? ` · ${report.jdSkillCount} keywords` : '';
     const skillsAdded = report.skillsAdded && report.skillsAdded.length ? ` · +${report.skillsAdded.length} skills` : '';
+    const aligned = report.termsAligned && report.termsAligned.length
+      ? ` · ${report.termsAligned.length === 1 ? '1 term aligned' : `${report.termsAligned.length} terms aligned`}`
+      : '';
+    const emphasized = report.emphasisCount ? ` · ${report.emphasisCount} terms in bold` : '';
     const unverified = report.skillsAddedUnverified && report.skillsAddedUnverified.length
       ? ` · +${report.skillsAddedUnverified.length} from the posting (unverified)`
       : '';
@@ -659,7 +663,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ? ' · no JD keywords found — reload the posting and try again'
       : '';
     const note = extraNote ? ` · ${extraNote}` : '';
-    offlineReport.textContent = `JD match ${report.score}%${keywords}${skillsAdded}${unverified}${noEvidence}${noMasterSkills}${confidence}${missing}${noKeywords}${letter}${note}`;
+    offlineReport.textContent = `JD match ${report.score}%${keywords}${skillsAdded}${aligned}${emphasized}${unverified}${noEvidence}${noMasterSkills}${confidence}${missing}${noKeywords}${letter}${note}`;
     offlineReport.classList.add('show');
   }
 
@@ -2864,8 +2868,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const whatsNewGotBtn = document.getElementById('whatsNewGotBtn');
   const whatsNewPlansBtn = document.getElementById('whatsNewPlansBtn');
   const whatsNewVersionEl = document.getElementById('whatsNewVersion');
-  const ANNOUNCEMENT_VERSION = '11.4.0';
-  const ANNOUNCEMENT_SEEN_VALUE = '11.4.0';
+  const ANNOUNCEMENT_VERSION = '11.5.0';
+  const ANNOUNCEMENT_SEEN_VALUE = '11.5.0';
 
   function dismissWhatsNew() {
     chrome.storage.local.set({ lastSeenAnnouncement: ANNOUNCEMENT_SEEN_VALUE });

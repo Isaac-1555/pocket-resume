@@ -69,8 +69,9 @@ Close with:
 >
 > PocketResume reads the job posting you're on, aligns your saved resume to it with
 > deterministic rules (no AI inventing bullets, a verifier rejects any number that isn't in
-> your resume), and gives you a PDF. The engine runs in the extension, so nothing leaves
-> your browser unless you ask it to sync.
+> your resume and any sentence it can't trace to your own bullets; matched skills and
+> metrics are set in bold), and gives you a PDF. The engine runs in the extension, so
+> nothing leaves your browser unless you ask it to sync.
 >
 > It is free forever. No account, no trial, no paywall. Sign-in is only for syncing across
 > devices, and there is an optional $4/month tip jar for people who want to support the
@@ -92,8 +93,8 @@ Close with:
 
 ## Claims to avoid
 
-- **Not AI.** Alignment is deterministic, rule-based selection and trimming. Say
-  "deterministic" or "rule-based", never "AI rewrites your resume".
+- **Not AI.** Alignment is deterministic, rule-based selection, trimming, alias spelling
+  and emphasis. Say "deterministic" or "rule-based", never "AI rewrites your resume".
 - **Not "unlimited resumes".** The app keeps up to **3** master resumes.
 - **Not an ATS guarantee.** It never promises a pass rate — say it keeps the layout clean
   and the wording truthful.

@@ -108,6 +108,47 @@ test('renders skill groups when the flat list is empty', () => {
     assert.ok(html.includes('Languages: Rust'));
 });
 
+test('bolds JD emphasis terms without changing the text', () => {
+    const html = buildResumeSheetHtml({
+        ...profile,
+        summary: 'Engineer shipping Kubernetes platforms.',
+        emphasis: ['Kubernetes', 'React'],
+        experience: [{ title: 'Engineer', company: 'Co', points: ['Built React apps on Kubernetes.', 'Mentored teammates on Kubernetesless deploys.'] }]
+    });
+    assert.ok(html.includes('<strong>Kubernetes</strong>'));
+    assert.ok(html.includes('<strong>React</strong>'));
+    assert.ok(!html.includes('<strong>Kubernetesless</strong>'), 'partial words are not bolded');
+    assert.ok(html.includes('Kubernetesless'));
+});
+
+test('escapes emphasis terms and text before bolding', () => {
+    const html = buildResumeSheetHtml({
+        name: 'Ada',
+        summary: 'Uses C++ & <script> tools.',
+        emphasis: ['C++'],
+        experience: [{ title: 'Engineer', company: 'Co', points: ['Writes <C++> daily.'] }]
+    });
+    assert.ok(html.includes('<strong>C++</strong>'));
+    assert.ok(!html.includes('<script>'));
+    assert.ok(html.includes('&lt;<strong>C++</strong>&gt;'));
+    assert.ok(!html.includes('<C++>'));
+});
+
+test('bolds metrics in a tailored sheet but not an untailored one', () => {
+    const tailored = buildResumeSheetHtml({
+        ...profile,
+        emphasis: [],
+        experience: [{ title: 'Engineer', company: 'Co', points: ['Cut cold-start latency 42% across 11 stores.'] }]
+    });
+    assert.ok(tailored.includes('<strong>42%</strong>'));
+    assert.ok(tailored.includes('<strong>11</strong>'));
+    const stored = buildResumeSheetHtml({
+        ...profile,
+        experience: [{ title: 'Engineer', company: 'Co', points: ['Cut cold-start latency 42% across 11 stores.'] }]
+    });
+    assert.ok(!stored.includes('<strong>'));
+});
+
 console.log('cover letter:');
 
 const letter = {

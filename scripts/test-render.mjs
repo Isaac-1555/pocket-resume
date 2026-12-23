@@ -8,6 +8,8 @@ const { jsPDF } = require('jspdf');
 
 const rendererPath = new URL('../resume-renderers.js', import.meta.url);
 const rendererSource = fs.readFileSync(rendererPath, 'utf8');
+const emphasisPath = new URL('../resume-emphasis.js', import.meta.url);
+const emphasisSource = fs.readFileSync(emphasisPath, 'utf8');
 
 function loadRenderer() {
     const window = {
@@ -16,9 +18,10 @@ function loadRenderer() {
             window.__saved = { doc, filename };
         }
     };
-    const context = { window, console, JSON, Math, Date, String, Number, Array, Object, RegExp, Set, Map };
+    const context = { window, console, JSON, Math, Date, String, Number, Array, Object, RegExp, Set, Map, WeakMap };
     context.globalThis = context;
     vm.createContext(context);
+    vm.runInContext(emphasisSource, context);
     vm.runInContext(rendererSource, context);
     return window;
 }
@@ -182,10 +185,11 @@ const long = buildProfile({ jobs: 8, projects: 4, publications: 6, honors: 6, ce
 {
     // The Professional layout moved to resume-pdf.js so Settings can download it.
     const pdfPath = new URL('../resume-pdf.js', import.meta.url);
-    const window = { jspdf: { jsPDF } };
-    const context = { window, console, JSON, Math, Date, String, Number, Array, Object, RegExp, Set, Map };
+    const window = { jspdf: { jsPDF }, WeakMap };
+    const context = { window, console, JSON, Math, Date, String, Number, Array, Object, RegExp, Set, Map, WeakMap };
     context.globalThis = context;
     vm.createContext(context);
+    vm.runInContext(emphasisSource, context);
     vm.runInContext(fs.readFileSync(pdfPath, 'utf8'), context);
     assert.equal(typeof window.PocketResumePdf.buildProfessionalPdf, 'function');
     const built = window.PocketResumePdf.buildProfessionalPdf(typical);
@@ -193,6 +197,50 @@ const long = buildProfile({ jobs: 8, projects: 4, publications: 6, honors: 6, ce
     assert.match(built.filename, /^Resume_.+\.pdf$/);
     const ops = collectOps(built.doc);
     assertInsideMargins(ops, 792 - 14);
+}
+
+{
+    const emphasized = buildProfile();
+    emphasized.emphasis = ['Kubernetes', 'Python'];
+    emphasized.summary = `${emphasized.summary} Ships on Kubernetes with Python.`;
+    emphasized.experience[0].points[0] = 'Delivered outcome 1 with Kubernetes and Python, cutting manual effort across four teams.';
+    const termWrittenBold = (doc, term) => {
+        const stream = String(doc.internal.pages[1]);
+        return new RegExp(`/F2 [\\d.]+ Tf[\\s\\S]{0,220}?\\(${term}`).test(stream);
+    };
+    for (const layout of ['deedy', 'academic-cv']) {
+        const { doc, result } = render(emphasized, layout);
+        assert.ok(result.pages >= 1, `${layout} renders with emphasis terms`);
+        assertInsideMargins(collectOps(doc), layout === 'deedy' ? 792 - 14 : 744, (row) => /Whitfield - \d+$/.test(row.text));
+        assert.ok(termWrittenBold(doc, 'Kubernetes'), `${layout} bolds a JD term inside a bullet or summary`);
+    }
+    const pdfPath = new URL('../resume-pdf.js', import.meta.url);
+    const window = { jspdf: { jsPDF }, WeakMap };
+    const context = { window, console, JSON, Math, Date, String, Number, Array, Object, RegExp, Set, Map, WeakMap };
+    context.globalThis = context;
+    vm.createContext(context);
+    vm.runInContext(emphasisSource, context);
+    vm.runInContext(fs.readFileSync(pdfPath, 'utf8'), context);
+    const built = window.PocketResumePdf.buildProfessionalPdf(emphasized);
+    assert.equal(built.pages, 1, 'Professional with emphasis stays one page');
+    assert.ok(termWrittenBold(built.doc, 'Kubernetes'), 'Professional bolds a JD term inside a bullet or summary');
+    assertInsideMargins(collectOps(built.doc), 792 - 14);
+
+    const metricProfile = buildProfile({ jobs: 2, projects: 1 });
+    metricProfile.emphasis = [];
+    metricProfile.experience[0].points[0] = 'Cut checkout latency 42% and saved 4-6 hours every week.';
+    for (const layout of ['deedy', 'academic-cv']) {
+        const { doc } = render(metricProfile, layout);
+        assert.ok(termWrittenBold(doc, '42%'), `${layout} bolds metric numbers in tailored bullets`);
+    }
+    const metricWindow = { jspdf: { jsPDF }, WeakMap };
+    const metricContext = { window: metricWindow, console, JSON, Math, Date, String, Number, Array, Object, RegExp, Set, Map, WeakMap };
+    metricContext.globalThis = metricContext;
+    vm.createContext(metricContext);
+    vm.runInContext(emphasisSource, metricContext);
+    vm.runInContext(fs.readFileSync(pdfPath, 'utf8'), metricContext);
+    const metricBuilt = metricWindow.PocketResumePdf.buildProfessionalPdf(metricProfile);
+    assert.ok(termWrittenBold(metricBuilt.doc, '42%'), 'Professional bolds metric numbers in tailored bullets');
 }
 
 console.log('test-render: ok');
